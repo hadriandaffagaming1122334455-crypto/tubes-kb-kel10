@@ -1,0 +1,24 @@
+{
+  "all": {
+    "seed": 0,
+    "best_fitness": 41.12,
+    "best_params": {
+      "filters": 44,
+      "kernel_size": 3,
+      "lstm_units": 21,
+      "dropout": 0.01,
+      "lr": 0.00423
+    }
+  },
+  "ga": {
+    "seed": 0,
+    "best_fitness": 41.165,
+    "best_params": {
+      "filters": 61,
+      "kernel_size": 2,
+      "lstm_units": 27,
+      "dropout": 0.09,
+      "lr": 0.00137
+    }
+  }
+}

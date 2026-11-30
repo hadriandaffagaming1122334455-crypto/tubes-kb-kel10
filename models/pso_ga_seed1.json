@@ -1,0 +1,175 @@
+{
+  "seed": 1,
+  "params": {
+    "swarm": 10,
+    "n_iter": 10,
+    "w": 0.729,
+    "c1": 1.494,
+    "c2": 1.494,
+    "vmax": 0.25,
+    "patience": 4
+  },
+  "space": {
+    "filters": [
+      8,
+      64,
+      "int"
+    ],
+    "kernel_size": [
+      2,
+      7,
+      "int"
+    ],
+    "lstm_units": [
+      16,
+      128,
+      "int"
+    ],
+    "dropout": [
+      0.0,
+      0.5,
+      "float"
+    ],
+    "lr": [
+      0.0001,
+      0.01,
+      "log"
+    ]
+  },
+  "meta": {
+    "features": "ga",
+    "n_features": 7,
+    "train_frac": 0.25,
+    "epochs": 4,
+    "batch_size": 512,
+    "nn_seed": 42,
+    "horizon": 6,
+    "window": 24,
+    "space": {
+      "filters": [
+        8,
+        64,
+        "int"
+      ],
+      "kernel_size": [
+        2,
+        7,
+        "int"
+      ],
+      "lstm_units": [
+        16,
+        128,
+        "int"
+      ],
+      "dropout": [
+        0.0,
+        0.5,
+        "float"
+      ],
+      "lr": [
+        0.0001,
+        0.01,
+        "log"
+      ]
+    }
+  },
+  "best_params": {
+    "filters": 57,
+    "kernel_size": 3,
+    "lstm_units": 28,
+    "dropout": 0.38,
+    "lr": 0.000854
+  },
+  "best_fitness": 41.372,
+  "best_info": {
+    "fitness": 41.372,
+    "rmse_val": 41.372,
+    "eval_time_s": 10.6
+  },
+  "history": [
+    {
+      "iter": 1,
+      "gbest": 42.379,
+      "best_iter": 42.379,
+      "mean": 43.1647,
+      "n_new_evals": 10,
+      "elapsed_s": 113.2
+    },
+    {
+      "iter": 2,
+      "gbest": 41.714,
+      "best_iter": 41.714,
+      "mean": 42.639199999999995,
+      "n_new_evals": 10,
+      "elapsed_s": 222.3
+    },
+    {
+      "iter": 3,
+      "gbest": 41.666,
+      "best_iter": 41.666,
+      "mean": 42.2682,
+      "n_new_evals": 10,
+      "elapsed_s": 332.9
+    },
+    {
+      "iter": 4,
+      "gbest": 41.588,
+      "best_iter": 41.588,
+      "mean": 42.398,
+      "n_new_evals": 10,
+      "elapsed_s": 445.5
+    },
+    {
+      "iter": 5,
+      "gbest": 41.52,
+      "best_iter": 41.52,
+      "mean": 41.987399999999994,
+      "n_new_evals": 10,
+      "elapsed_s": 558.0
+    },
+    {
+      "iter": 6,
+      "gbest": 41.382,
+      "best_iter": 41.382,
+      "mean": 42.7061,
+      "n_new_evals": 10,
+      "elapsed_s": 668.9
+    },
+    {
+      "iter": 7,
+      "gbest": 41.372,
+      "best_iter": 41.372,
+      "mean": 42.196000000000005,
+      "n_new_evals": 10,
+      "elapsed_s": 783.6
+    },
+    {
+      "iter": 8,
+      "gbest": 41.372,
+      "best_iter": 41.434,
+      "mean": 41.8192,
+      "n_new_evals": 10,
+      "elapsed_s": 896.1
+    },
+    {
+      "iter": 9,
+      "gbest": 41.372,
+      "best_iter": 41.507,
+      "mean": 41.9298,
+      "n_new_evals": 10,
+      "elapsed_s": 1014.6
+    },
+    {
+      "iter": 10,
+      "gbest": 41.372,
+      "best_iter": 41.535,
+      "mean": 42.1294,
+      "n_new_evals": 10,
+      "elapsed_s": 1130.2
+    }
+  ],
+  "n_new_evals": 100,
+  "n_fitness_calls": 100,
+  "total_time_s": 1130.2,
+  "stopped_by": "max_iter"
+}

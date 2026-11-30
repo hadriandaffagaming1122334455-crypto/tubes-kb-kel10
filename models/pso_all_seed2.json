@@ -1,0 +1,159 @@
+{
+  "seed": 2,
+  "params": {
+    "swarm": 10,
+    "n_iter": 10,
+    "w": 0.729,
+    "c1": 1.494,
+    "c2": 1.494,
+    "vmax": 0.25,
+    "patience": 4
+  },
+  "space": {
+    "filters": [
+      8,
+      64,
+      "int"
+    ],
+    "kernel_size": [
+      2,
+      7,
+      "int"
+    ],
+    "lstm_units": [
+      16,
+      128,
+      "int"
+    ],
+    "dropout": [
+      0.0,
+      0.5,
+      "float"
+    ],
+    "lr": [
+      0.0001,
+      0.01,
+      "log"
+    ]
+  },
+  "meta": {
+    "features": "all",
+    "n_features": 29,
+    "train_frac": 0.25,
+    "epochs": 4,
+    "batch_size": 512,
+    "nn_seed": 42,
+    "horizon": 6,
+    "window": 24,
+    "space": {
+      "filters": [
+        8,
+        64,
+        "int"
+      ],
+      "kernel_size": [
+        2,
+        7,
+        "int"
+      ],
+      "lstm_units": [
+        16,
+        128,
+        "int"
+      ],
+      "dropout": [
+        0.0,
+        0.5,
+        "float"
+      ],
+      "lr": [
+        0.0001,
+        0.01,
+        "log"
+      ]
+    }
+  },
+  "best_params": {
+    "filters": 54,
+    "kernel_size": 3,
+    "lstm_units": 39,
+    "dropout": 0.34,
+    "lr": 0.000791
+  },
+  "best_fitness": 41.589,
+  "best_info": {
+    "fitness": 41.589,
+    "rmse_val": 41.589,
+    "eval_time_s": 12.5
+  },
+  "history": [
+    {
+      "iter": 1,
+      "gbest": 41.739,
+      "best_iter": 41.739,
+      "mean": 42.9261,
+      "n_new_evals": 10,
+      "elapsed_s": 119.4
+    },
+    {
+      "iter": 2,
+      "gbest": 41.724,
+      "best_iter": 41.724,
+      "mean": 42.84240000000001,
+      "n_new_evals": 10,
+      "elapsed_s": 236.1
+    },
+    {
+      "iter": 3,
+      "gbest": 41.658,
+      "best_iter": 41.658,
+      "mean": 42.4483,
+      "n_new_evals": 10,
+      "elapsed_s": 349.6
+    },
+    {
+      "iter": 4,
+      "gbest": 41.589,
+      "best_iter": 41.589,
+      "mean": 42.530100000000004,
+      "n_new_evals": 10,
+      "elapsed_s": 464.2
+    },
+    {
+      "iter": 5,
+      "gbest": 41.589,
+      "best_iter": 41.7,
+      "mean": 42.3929,
+      "n_new_evals": 10,
+      "elapsed_s": 578.2
+    },
+    {
+      "iter": 6,
+      "gbest": 41.589,
+      "best_iter": 42.046,
+      "mean": 42.4582,
+      "n_new_evals": 10,
+      "elapsed_s": 695.1
+    },
+    {
+      "iter": 7,
+      "gbest": 41.589,
+      "best_iter": 41.689,
+      "mean": 42.217600000000004,
+      "n_new_evals": 10,
+      "elapsed_s": 812.8
+    },
+    {
+      "iter": 8,
+      "gbest": 41.589,
+      "best_iter": 41.983,
+      "mean": 42.3455,
+      "n_new_evals": 10,
+      "elapsed_s": 933.3
+    }
+  ],
+  "n_new_evals": 80,
+  "n_fitness_calls": 80,
+  "total_time_s": 933.3,
+  "stopped_by": "patience"
+}
