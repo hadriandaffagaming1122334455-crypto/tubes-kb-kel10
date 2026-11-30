@@ -34,7 +34,7 @@ Parameter 32.865, epoch terbaik 3, waktu training 594 detik (CPU).
 
 ## Menjalankan
     pip install -r requirements.txt
-Python 3.13 (versi di Colab saat pengerjaan).
+Python 3.12 (versi di Colab saat pengerjaan).
 
 ## Pembagian peran
 A: data dan EDA, B: GA, C: PSO dan CNN-LSTM, D: fuzzy dan Streamlit (usulan, sesuaikan dengan kelompok).
