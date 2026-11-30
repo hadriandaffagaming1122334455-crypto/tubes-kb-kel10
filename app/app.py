@@ -12,7 +12,7 @@ from src import config
 from src.metrics import inverse_pm25
 
 st.set_page_config(page_title="Prakiraan PM2.5 Beijing", layout="wide")
-page = st.sidebar.radio("Halaman", ["Beranda", "Data dan EDA", "GA Optimization", "Hasil Model", "Prediksi"])
+page = st.sidebar.radio("Halaman", ["Beranda", "Data dan EDA", "GA Optimization", "PSO Optimization", "Model Comparison", "Hasil Model", "Prediksi"])
 
 
 @st.cache_data
@@ -25,6 +25,21 @@ def load_data():
 def load_model(name="baseline_h6.keras"):
     from tensorflow import keras
     return keras.models.load_model(config.MODELS / name)
+
+
+def convergence_chart(curves, ylabel="Fitness (RMSE val)", xlabel="Iterasi"):
+    """curves: dict nama -> list nilai. Sumbu Y dipersempit ke rentang data agar penurunan terlihat."""
+    import altair as alt
+    rows = [{"x": i + 1, "seri": k, "y": v} for k, vals in curves.items() for i, v in enumerate(vals)]
+    d = pd.DataFrame(rows)
+    lo, hi = d["y"].min(), d["y"].max()
+    pad = max((hi - lo) * 0.15, 0.1)
+    return (alt.Chart(d).mark_line(point=True).encode(
+        x=alt.X("x:Q", title=xlabel, axis=alt.Axis(tickMinStep=1)),
+        y=alt.Y("y:Q", title=ylabel, scale=alt.Scale(domain=[float(lo - pad), float(hi + pad)], zero=False)),
+        color=alt.Color("seri:N", title=None),
+        tooltip=["seri", "x", alt.Tooltip("y:Q", format=".3f")])
+        .properties(height=320))
 
 
 if page == "Beranda":
@@ -61,8 +76,8 @@ elif page == "GA Optimization":
         best = [r["best_fitness"] for r in runs]
         st.caption(f"Best {min(best):.3f} | mean {np.mean(best):.3f} | std {np.std(best, ddof=1) if len(best) > 1 else float('nan'):.3f}")
         st.subheader("Kurva konvergensi")
-        st.line_chart(pd.DataFrame({f"seed {r['seed']}": pd.Series([h["best_so_far"] for h in r["history"]])
-                                    for r in runs}))
+        st.altair_chart(convergence_chart({f"seed {r['seed']}": [h["best_so_far"] for h in r["history"]]
+                                           for r in runs}, xlabel="Generasi"), use_container_width=True)
         st.subheader("Parameter GA")
         st.json({"params": runs[0]["params"], "fitness_setting": runs[0]["meta"]})
     sel = config.MODELS / "ga_selected.json"
@@ -75,6 +90,58 @@ elif page == "GA Optimization":
     cmp = config.MODELS / "ga_vs_baseline.json"
     if cmp.exists():
         st.subheader("Baseline NN vs GA+NN (metrik validation)")
+        st.dataframe(pd.DataFrame(json.load(open(cmp))), use_container_width=True)
+
+elif page == "PSO Optimization":
+    st.title("PSO: Optimasi Hyperparameter CNN-LSTM")
+    st.markdown("Partikel = 5 hyperparameter (filters, kernel_size, lstm_units, dropout, lr). "
+                "**Fitness** = RMSE validation (diminimalkan), dievaluasi pada 25% data train dan 4 epoch. "
+                "PSO dijalankan dua kali: pada **semua fitur (29)** dan pada **fitur hasil GA (7)**. Test tidak disentuh.")
+    files = sorted(config.MODELS.glob("pso_*_seed*.json"))
+    if not files:
+        st.warning("Hasil PSO belum ada di folder models/ (pso_all_seed*.json, pso_ga_seed*.json).")
+    else:
+        runs = [json.load(open(f)) for f in files]
+        label = {"all": "Semua fitur", "ga": "Fitur GA"}
+        st.subheader("Ringkasan per seed")
+        st.dataframe(pd.DataFrame([{
+            "set_fitur": label.get(r["meta"]["features"], r["meta"]["features"]),
+            "n_fitur": r["meta"]["n_features"], "seed": r["seed"],
+            "gbest_RMSE_val": round(r["best_fitness"], 3), "iterasi": len(r["history"]),
+            "evaluasi": r["n_new_evals"], "waktu_s": r["total_time_s"], "berhenti": r["stopped_by"]}
+            for r in runs]), use_container_width=True)
+        st.subheader("Rata-rata antar seed")
+        agg = {}
+        for r in runs:
+            agg.setdefault(label.get(r["meta"]["features"], r["meta"]["features"]), []).append(r["best_fitness"])
+        st.dataframe(pd.DataFrame([{
+            "set_fitur": k, "jumlah_seed": len(v), "best": round(min(v), 3), "mean": round(float(np.mean(v)), 3),
+            "std": round(float(np.std(v, ddof=1)), 3) if len(v) > 1 else None} for k, v in agg.items()]),
+            use_container_width=True)
+        st.subheader("Kurva konvergensi (gbest)")
+        st.altair_chart(convergence_chart({
+            f"{label.get(r['meta']['features'])} seed {r['seed']}": [h["gbest"] for h in r["history"]]
+            for r in runs}), use_container_width=True)
+        st.caption("Selisih kecil antar set fitur masih dalam derau evaluasi (satu run per konfigurasi, "
+                   "4 epoch, 25% data). Bandingkan hasil akhir lewat pelatihan ulang penuh.")
+        st.subheader("Hyperparameter terbaik per run")
+        st.dataframe(pd.DataFrame([{
+            "set_fitur": label.get(r["meta"]["features"]), "seed": r["seed"], **r["best_params"]}
+            for r in runs]), use_container_width=True)
+        st.subheader("Parameter PSO dan ruang pencarian")
+        st.json({"params": runs[0]["params"], "space": runs[0]["space"]})
+
+elif page == "Model Comparison":
+    st.title("Perbandingan Model")
+    f = config.MODELS / "model_comparison.json"
+    if f.exists():
+        data = json.load(open(f))
+        st.dataframe(pd.DataFrame(data), use_container_width=True)
+    else:
+        st.info("Hasil perbandingan akhir belum tersedia (model_comparison.json dibuat oleh 04_perbandingan.ipynb).")
+    cmp = config.MODELS / "ga_vs_baseline.json"
+    if cmp.exists():
+        st.subheader("Sementara: Baseline NN vs GA+NN (validation, 3 seed)")
         st.dataframe(pd.DataFrame(json.load(open(cmp))), use_container_width=True)
 
 elif page == "Hasil Model":

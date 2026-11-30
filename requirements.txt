@@ -6,8 +6,5 @@ pandas==2.2.3
 pyarrow==23.0.1
 scikit-learn==1.6.1
 tensorflow==2.21.0
-# Tambahkan versi terkunci setelah dipasang (tahap GA/PSO/fuzzy/Streamlit):
-# streamlit
+streamlit==1.67.0
 # scikit-fuzzy
-# deap
-# pyswarms
