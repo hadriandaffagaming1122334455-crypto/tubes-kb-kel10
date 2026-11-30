@@ -1,0 +1,8 @@
+# data besar: tidak di-commit, cara unduh ada di README
+data/raw/
+data/clean.parquet
+*.zip
+# python / notebook
+__pycache__/
+.ipynb_checkpoints/
+.venv/

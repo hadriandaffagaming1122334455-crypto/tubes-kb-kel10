@@ -1,0 +1,114 @@
+{
+  "seed": 1,
+  "params": {
+    "pop_size": 10,
+    "n_gen": 12,
+    "pc": 0.8,
+    "pm": 0.07142857142857142,
+    "n_elite": 2,
+    "tournament_k": 3,
+    "patience": 3
+  },
+  "meta": {
+    "lam": 2.0,
+    "train_frac": 0.25,
+    "epochs": 4,
+    "batch_size": 512,
+    "nn_seed": 42,
+    "horizon": 6,
+    "window": 24
+  },
+  "best_mask": [
+    0,
+    0,
+    1,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    0,
+    0,
+    0
+  ],
+  "best_fitness": 42.354,
+  "best_info": {
+    "fitness": 42.354,
+    "rmse_val": 41.354,
+    "n_genes": 7,
+    "n_features": 9,
+    "eval_time_s": 8.6
+  },
+  "history": [
+    {
+      "gen": 1,
+      "best": 42.906142857142854,
+      "mean": 43.62734285714286,
+      "worst": 44.64471428571429,
+      "best_so_far": 42.906142857142854,
+      "n_new_evals": 10,
+      "elapsed_s": 87.3
+    },
+    {
+      "gen": 2,
+      "best": 42.43985714285714,
+      "mean": 43.15162857142857,
+      "worst": 43.72042857142857,
+      "best_so_far": 42.43985714285714,
+      "n_new_evals": 8,
+      "elapsed_s": 161.4
+    },
+    {
+      "gen": 3,
+      "best": 42.43985714285714,
+      "mean": 42.948371428571434,
+      "worst": 43.422285714285714,
+      "best_so_far": 42.43985714285714,
+      "n_new_evals": 6,
+      "elapsed_s": 214.4
+    },
+    {
+      "gen": 4,
+      "best": 42.354,
+      "mean": 42.618271428571425,
+      "worst": 43.11557142857143,
+      "best_so_far": 42.354,
+      "n_new_evals": 4,
+      "elapsed_s": 249.1
+    },
+    {
+      "gen": 5,
+      "best": 42.354,
+      "mean": 42.66952857142857,
+      "worst": 43.39785714285715,
+      "best_so_far": 42.354,
+      "n_new_evals": 3,
+      "elapsed_s": 274.9
+    },
+    {
+      "gen": 6,
+      "best": 42.354,
+      "mean": 42.876014285714284,
+      "worst": 43.843714285714285,
+      "best_so_far": 42.354,
+      "n_new_evals": 5,
+      "elapsed_s": 317.7
+    },
+    {
+      "gen": 7,
+      "best": 42.354,
+      "mean": 42.848171428571426,
+      "worst": 43.706857142857146,
+      "best_so_far": 42.354,
+      "n_new_evals": 5,
+      "elapsed_s": 361.5
+    }
+  ],
+  "n_new_evals": 41,
+  "n_fitness_calls": 70,
+  "total_time_s": 361.5,
+  "stopped_by": "patience"
+}

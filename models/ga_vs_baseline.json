@@ -1,0 +1,18 @@
+[
+  {
+    "model":"Baseline NN",
+    "n_fitur":29,
+    "val_MAE":"24.59 +- 0.34",
+    "val_RMSE":"41.93 +- 0.79",
+    "val_R2":"0.574 +- 0.016",
+    "waktu_train_s":41
+  },
+  {
+    "model":"GA+NN",
+    "n_fitur":7,
+    "val_MAE":"24.79 +- 0.25",
+    "val_RMSE":"41.78 +- 0.18",
+    "val_R2":"0.577 +- 0.004",
+    "waktu_train_s":40
+  }
+]

@@ -1,0 +1,32 @@
+{
+  "horizon_jam": 6,
+  "window": 24,
+  "persistence": {
+    "val": {
+      "MAE": 26.717,
+      "RMSE": 48.842,
+      "R2": 0.422
+    },
+    "test": {
+      "MAE": 38.331,
+      "RMSE": 66.012,
+      "R2": 0.554
+    }
+  },
+  "cnn_lstm": {
+    "val": {
+      "MAE": 25.382,
+      "RMSE": 42.338,
+      "R2": 0.5657
+    },
+    "test": {
+      "MAE": 36.966,
+      "RMSE": 62.586,
+      "R2": 0.5991
+    },
+    "params": 32865,
+    "epochs_run": 8,
+    "best_epoch": 3,
+    "train_time_s": 594.1
+  }
+}
