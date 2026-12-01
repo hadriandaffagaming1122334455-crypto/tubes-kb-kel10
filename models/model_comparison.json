@@ -1,0 +1,54 @@
+[
+  {
+    "model":"Baseline NN",
+    "n_fitur":29,
+    "hyperparameter":"default",
+    "val_MAE":"25.27 \u00b1 0.63",
+    "val_RMSE":"42.31 \u00b1 0.09",
+    "val_R2":"0.57 \u00b1 0.00",
+    "test_MAE":"35.95 \u00b1 1.46",
+    "test_RMSE":"59.65 \u00b1 1.90",
+    "test_R2":"0.64 \u00b1 0.02",
+    "waktu_train_s":40,
+    "parameter_NN":32865
+  },
+  {
+    "model":"GA+NN",
+    "n_fitur":7,
+    "hyperparameter":"default",
+    "val_MAE":"25.19 \u00b1 0.51",
+    "val_RMSE":"41.94 \u00b1 0.35",
+    "val_R2":"0.57 \u00b1 0.01",
+    "test_MAE":"35.34 \u00b1 0.44",
+    "test_RMSE":"58.94 \u00b1 1.45",
+    "test_R2":"0.64 \u00b1 0.02",
+    "waktu_train_s":45,
+    "parameter_NN":30753
+  },
+  {
+    "model":"PSO+NN",
+    "n_fitur":29,
+    "hyperparameter":"{\"filters\": 44, \"kernel_size\": 3, \"lstm_units\": 21, \"dropout\": 0.01, \"lr\": 0.00423}",
+    "val_MAE":"24.64 \u00b1 0.71",
+    "val_RMSE":"41.51 \u00b1 0.48",
+    "val_R2":"0.58 \u00b1 0.01",
+    "test_MAE":"35.41 \u00b1 1.24",
+    "test_RMSE":"59.18 \u00b1 2.30",
+    "test_R2":"0.64 \u00b1 0.03",
+    "waktu_train_s":40,
+    "parameter_NN":16005
+  },
+  {
+    "model":"GA+PSO+NN",
+    "n_fitur":7,
+    "hyperparameter":"{\"filters\": 61, \"kernel_size\": 2, \"lstm_units\": 27, \"dropout\": 0.09, \"lr\": 0.00137}",
+    "val_MAE":"24.68 \u00b1 0.52",
+    "val_RMSE":"41.82 \u00b1 0.51",
+    "val_R2":"0.58 \u00b1 0.01",
+    "test_MAE":"34.79 \u00b1 0.57",
+    "test_RMSE":"58.32 \u00b1 0.23",
+    "test_R2":"0.65 \u00b1 0.00",
+    "waktu_train_s":34,
+    "parameter_NN":18959
+  }
+]
