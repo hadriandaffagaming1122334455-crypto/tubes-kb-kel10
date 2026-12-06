@@ -6,3 +6,6 @@ data/clean.parquet
 __pycache__/
 .ipynb_checkpoints/
 .venv/
+desktop.ini
+.agents/
+*.docx

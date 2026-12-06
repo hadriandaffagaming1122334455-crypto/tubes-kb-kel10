@@ -1,4 +1,9 @@
-"""Dashboard Streamlit (kerangka). Jalankan dari root repo: streamlit run app/app.py"""
+"""Dashboard Streamlit - Prakiraan PM2.5 Multi-Stasiun Beijing (Kelompok 10).
+
+Jalankan dari root repo:  streamlit run app/app.py
+Dashboard hanya membaca berkas kecil yang ada di repo (models/*.json, app_data/*.csv),
+sehingga bisa dideploy ke Streamlit Community Cloud tanpa dataset mentah.
+"""
 import json
 import sys
 from pathlib import Path
@@ -8,176 +13,342 @@ import pandas as pd
 import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from src import config
-from src.metrics import inverse_pm25
+from src import config, fuzzy, inference  # noqa: E402
+
+M = config.MODELS
+SAMPLE = config.ROOT / "app_data" / "sample_windows.csv"
+PAGES = ["Overview", "Dataset Explorer", "GA Optimization", "PSO Optimization", "Neural Network",
+         "Fuzzy Inference", "Prediction / Simulation", "Model Comparison"]
+LABEL_ICON = {"Aman": "🟢", "Waspada": "🟡", "Siaga": "🟠", "Bahaya": "🔴"}
 
 st.set_page_config(page_title="Prakiraan PM2.5 Beijing", layout="wide")
-page = st.sidebar.radio("Halaman", ["Beranda", "Data dan EDA", "GA Optimization", "PSO Optimization", "Model Comparison", "Hasil Model", "Prediksi"])
+page = st.sidebar.radio("Halaman", PAGES)
+st.sidebar.caption("Tubes Kecerdasan Buatan, Kelompok 10, ITK")
 
 
-@st.cache_data
-def load_data():
-    import joblib
-    return pd.read_parquet(config.DATA_CLEAN), joblib.load(config.PREPROCESS_ART)
+def jload(name, default=None):
+    p = M / name
+    try:
+        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else default
+    except (OSError, ValueError):
+        return default
 
 
-@st.cache_resource
-def load_model(name="baseline_h6.keras"):
-    from tensorflow import keras
-    return keras.models.load_model(config.MODELS / name)
-
-
-def convergence_chart(curves, ylabel="Fitness (RMSE val)", xlabel="Iterasi"):
-    """curves: dict nama -> list nilai. Sumbu Y dipersempit ke rentang data agar penurunan terlihat."""
+def line_chart(curves, ylabel, xlabel, height=300):
+    """curves: dict nama -> list nilai. Sumbu Y dipersempit ke rentang data."""
     import altair as alt
-    rows = [{"x": i + 1, "seri": k, "y": v} for k, vals in curves.items() for i, v in enumerate(vals)]
-    d = pd.DataFrame(rows)
+    d = pd.DataFrame([{"x": i + 1, "seri": k, "y": v} for k, vals in curves.items() for i, v in enumerate(vals)])
     lo, hi = d["y"].min(), d["y"].max()
-    pad = max((hi - lo) * 0.15, 0.1)
+    pad = max((hi - lo) * 0.15, 1e-3)
     return (alt.Chart(d).mark_line(point=True).encode(
         x=alt.X("x:Q", title=xlabel, axis=alt.Axis(tickMinStep=1)),
         y=alt.Y("y:Q", title=ylabel, scale=alt.Scale(domain=[float(lo - pad), float(hi + pad)], zero=False)),
         color=alt.Color("seri:N", title=None),
-        tooltip=["seri", "x", alt.Tooltip("y:Q", format=".3f")])
-        .properties(height=320))
+        tooltip=["seri", "x", alt.Tooltip("y:Q", format=".4f")]).properties(height=height))
 
 
-if page == "Beranda":
+def bar_chart(series, title_x, title_y, height=260):
+    import altair as alt
+    d = pd.DataFrame({"x": [str(k) for k in series], "y": list(series.values())})
+    return (alt.Chart(d).mark_bar().encode(x=alt.X("x:N", sort=None, title=title_x),
+                                           y=alt.Y("y:Q", title=title_y),
+                                           tooltip=["x", "y"]).properties(height=height))
+
+
+def missing(msg):
+    st.warning(msg)
+
+
+@st.cache_resource(show_spinner="Memuat model...")
+def get_model():
+    return inference.load_model()
+
+
+# ============================================================ Overview
+if page == "Overview":
     st.title("Prakiraan PM2.5 Multi-Stasiun Beijing")
-    st.write("Tubes Kecerdasan Buatan, Kelompok 10. Model CNN-LSTM memprediksi PM2.5 "
-             f"{config.HORIZON} jam ke depan dari {config.WINDOW} jam terakhir di 12 stasiun. "
-             "Data: Beijing Multi-Site Air Quality (UCI 501), 2013-2017.")
-    st.info("Tahap: GA (seleksi fitur, M13), PSO (hyperparameter, M14), lalu sistem fuzzy (M15).")
+    st.write(f"Sistem memprediksi PM2.5 **{config.HORIZON} jam ke depan** dari **{config.WINDOW} jam** data terakhir "
+             "di 12 stasiun pemantau Beijing, lalu mengubah prediksi menjadi **keputusan peringatan** "
+             "(Aman, Waspada, Siaga, Bahaya) dengan sistem fuzzy.")
+    st.subheader("Alur sistem")
+    st.code("24 jam data mentah -> validasi -> imputasi dan scaling (statistik train) -> 7 fitur hasil GA\n"
+            "   -> CNN-LSTM (hyperparameter hasil PSO) -> PM2.5 +6 jam (ug/m3)\n"
+            "   -> fuzzy Mamdani (PM2.5 prediksi, tren, angin) -> skor 0-100 -> Aman / Waspada / Siaga / Bahaya",
+            language="text")
+    c1, c2, c3 = st.columns(3)
+    c1.markdown("**GA** memilih 7 dari 29 fitur (PM2.5, PRES, DEWP, RAIN, WSPM, hour_sin, hour_cos).")
+    c2.markdown("**PSO** mencari hyperparameter CNN-LSTM (filters, kernel, LSTM units, dropout, learning rate).")
+    c3.markdown("**Fuzzy** menjelaskan prediksi sebagai tingkat peringatan dengan 30 aturan yang bisa dibaca.")
+    cmp = jload("model_comparison.json")
+    if cmp:
+        best = min(cmp, key=lambda r: float(r["test_RMSE"].split("±")[0]))
+        st.subheader("Ringkasan hasil")
+        d = pd.DataFrame(cmp)
+        k1, k2, k3 = st.columns(3)
+        k1.metric("RMSE test terbaik (3 seed)", best["test_RMSE"], help=f"Model: {best['model']}")
+        k2.metric("Parameter NN terkecil", f"{int(d['parameter_NN'].min()):,}")
+        k3.metric("Fitur terpakai (GA)", "7 dari 29")
+        st.info("Keempat model setara secara statistik (selisih RMSE test lebih kecil dari simpangan antar seed). "
+                "Manfaat GA dan PSO ada pada model yang lebih kecil, bukan pada akurasi yang lebih tinggi.")
+    st.caption("Data: Beijing Multi-Site Air Quality (UCI 501), 2013-03-01 s.d. 2017-02-28, per jam. "
+               "Pembagian kronologis: train sampai 2015, validation sampai Agustus 2016, test sesudahnya.")
 
-elif page == "Data dan EDA":
-    st.title("Data dan EDA")
-    img = config.MODELS / "eda_overview.png"
-    if img.exists():
-        st.image(str(img))
+# ============================================================ Dataset Explorer
+elif page == "Dataset Explorer":
+    st.title("Dataset Explorer")
+    s = jload("eda_stats.json")
+    if not s:
+        missing("models/eda_stats.json belum ada. Jalankan `python scripts/make_dashboard_data.py` lalu commit hasilnya.")
+        img = M / "eda_overview.png"
+        if img.exists():
+            st.image(str(img))
     else:
-        st.warning("eda_overview.png belum ada di folder models/.")
+        k = st.columns(4)
+        k[0].metric("Baris data", f"{s['n_baris']:,}")
+        k[1].metric("Stasiun", s["n_stasiun"])
+        k[2].metric("PM2.5 kosong (asli)", f"{s['pm25_missing_asli_persen']}%")
+        k[3].metric("Rata-rata PM2.5", f"{s['pm25_ringkasan']['mean']:.1f}")
+        st.caption(f"Periode {s['periode'][0][:10]} s.d. {s['periode'][1][:10]}. Split: train {s['split']['n_train']:,}, "
+                   f"validation {s['split']['n_val']:,}, test {s['split']['n_test']:,} baris.")
+        a, b = st.columns(2)
+        a.subheader("Rata-rata PM2.5 per stasiun")
+        a.altair_chart(bar_chart(s["pm25_per_stasiun"], "Stasiun", "ug/m3"), use_container_width=True)
+        b.subheader("Rata-rata PM2.5 per bulan")
+        b.altair_chart(bar_chart(s["pm25_per_bulan"], "Bulan", "ug/m3"), use_container_width=True)
+        c, d = st.columns(2)
+        c.subheader("Rata-rata PM2.5 per jam")
+        c.altair_chart(bar_chart(s["pm25_per_jam"], "Jam", "ug/m3"), use_container_width=True)
+        d.subheader("Sebaran PM2.5")
+        h = s["histogram_pm25"]
+        d.altair_chart(bar_chart(dict(zip([f"{b:.0f}" for b in h["bins"][:-1]], h["counts"])), "PM2.5 (ug/m3)", "Jumlah"),
+                       use_container_width=True)
+        st.subheader("Korelasi dengan PM2.5")
+        st.altair_chart(bar_chart(s["korelasi_dengan_pm25"], "Variabel", "Korelasi Pearson"), use_container_width=True)
+        st.caption("Korelasi bukan sebab-akibat, dan hubungan nonlinear tidak tertangkap. "
+                   "Nilai kosong diisi forward-fill maksimal 6 jam, sisanya median data train.")
+        with st.expander("Statistik ringkas PM2.5"):
+            st.json(s["pm25_ringkasan"])
 
+# ============================================================ GA
 elif page == "GA Optimization":
     st.title("GA: Seleksi Fitur")
-    st.markdown("Kromosom biner 14 gen (10 polutan/meteorologi, arah angin, jam, bulan, identitas stasiun). "
-                "PM2.5 selalu dipakai. **Fitness** = RMSE validation + λ · (gen terpilih / 14), diminimalkan. "
-                "Hanya data train dan validation yang dipakai; test tidak disentuh.")
-    files = sorted(config.MODELS.glob("ga_seed*.json"))
-    if not files:
-        st.warning("Hasil GA belum ada di folder models/ (ga_seed*.json).")
+    st.markdown("Kromosom biner 14 gen (10 polutan/meteorologi, arah angin, jam, bulan, stasiun). PM2.5 selalu dipakai. "
+                "**Fitness** = RMSE validation + λ · (gen terpilih / 14), diminimalkan. Test tidak disentuh.")
+    runs = [json.loads(f.read_text()) for f in sorted(M.glob("ga_seed*.json"))]
+    if not runs:
+        missing("Hasil GA belum ada (models/ga_seed*.json).")
     else:
-        runs = [json.load(open(f)) for f in files]
         st.subheader("Ringkasan per seed")
         st.dataframe(pd.DataFrame([{
             "seed": r["seed"], "best_fitness": round(r["best_fitness"], 3),
-            "RMSE_val": round(r["best_info"]["rmse_val"], 3), "jumlah_gen_dipilih": sum(r["best_mask"]),
+            "RMSE_val": round(r["best_info"]["rmse_val"], 3), "gen_dipilih": sum(r["best_mask"]),
             "evaluasi_baru": r["n_new_evals"], "waktu_s": r["total_time_s"], "berhenti": r["stopped_by"]}
             for r in runs]), use_container_width=True)
-        best = [r["best_fitness"] for r in runs]
-        st.caption(f"Best {min(best):.3f} | mean {np.mean(best):.3f} | std {np.std(best, ddof=1) if len(best) > 1 else float('nan'):.3f}")
         st.subheader("Kurva konvergensi")
-        st.altair_chart(convergence_chart({f"seed {r['seed']}": [h["best_so_far"] for h in r["history"]]
-                                           for r in runs}, xlabel="Generasi"), use_container_width=True)
-        st.subheader("Parameter GA")
-        st.json({"params": runs[0]["params"], "fitness_setting": runs[0]["meta"]})
-    sel = config.MODELS / "ga_selected.json"
-    if sel.exists():
-        s = json.load(open(sel))
-        st.subheader(f"Fitur terpilih (seed {s['seed']})")
-        st.dataframe(pd.DataFrame({"gen": s["gene_names"],
-                                   "status": ["dipilih" if m else "dibuang" for m in s["mask"]]}),
+        st.altair_chart(line_chart({f"seed {r['seed']}": [h["best_so_far"] for h in r["history"]] for r in runs},
+                                   "Fitness (RMSE val)", "Generasi"), use_container_width=True)
+        with st.expander("Parameter GA"):
+            st.json({"params": runs[0]["params"], "fitness": runs[0]["meta"]})
+    sel = jload("ga_selected.json")
+    if sel:
+        st.subheader(f"Fitur terpilih (seed {sel['seed']})")
+        st.dataframe(pd.DataFrame({"gen": sel["gene_names"],
+                                   "status": ["dipilih" if m else "dibuang" for m in sel["mask"]]}),
                      use_container_width=True)
-    cmp = config.MODELS / "ga_vs_baseline.json"
-    if cmp.exists():
-        st.subheader("Baseline NN vs GA+NN (metrik validation)")
-        st.dataframe(pd.DataFrame(json.load(open(cmp))), use_container_width=True)
+        st.success("Kolom masukan NN: " + ", ".join(sel["columns"]))
 
+# ============================================================ PSO
 elif page == "PSO Optimization":
     st.title("PSO: Optimasi Hyperparameter CNN-LSTM")
-    st.markdown("Partikel = 5 hyperparameter (filters, kernel_size, lstm_units, dropout, lr). "
-                "**Fitness** = RMSE validation (diminimalkan), dievaluasi pada 25% data train dan 4 epoch. "
-                "PSO dijalankan dua kali: pada **semua fitur (29)** dan pada **fitur hasil GA (7)**. Test tidak disentuh.")
-    files = sorted(config.MODELS.glob("pso_*_seed*.json"))
-    if not files:
-        st.warning("Hasil PSO belum ada di folder models/ (pso_all_seed*.json, pso_ga_seed*.json).")
+    st.markdown("Partikel = 5 hyperparameter (filters, kernel_size, lstm_units, dropout, lr). **Fitness** = RMSE validation "
+                "pada 25% data train dan 4 epoch. Dijalankan pada **semua fitur (29)** dan **fitur GA (7)**.")
+    runs = [json.loads(f.read_text()) for f in sorted(M.glob("pso_*_seed*.json"))]
+    runs = [r for r in runs if "meta" in r]
+    if not runs:
+        missing("Hasil PSO belum ada (models/pso_*_seed*.json).")
     else:
-        runs = [json.load(open(f)) for f in files]
-        label = {"all": "Semua fitur", "ga": "Fitur GA"}
+        lab = {"all": "Semua fitur", "ga": "Fitur GA"}
         st.subheader("Ringkasan per seed")
         st.dataframe(pd.DataFrame([{
-            "set_fitur": label.get(r["meta"]["features"], r["meta"]["features"]),
-            "n_fitur": r["meta"]["n_features"], "seed": r["seed"],
+            "set_fitur": lab.get(r["meta"]["features"], r["meta"]["features"]), "seed": r["seed"],
             "gbest_RMSE_val": round(r["best_fitness"], 3), "iterasi": len(r["history"]),
             "evaluasi": r["n_new_evals"], "waktu_s": r["total_time_s"], "berhenti": r["stopped_by"]}
             for r in runs]), use_container_width=True)
-        st.subheader("Rata-rata antar seed")
-        agg = {}
-        for r in runs:
-            agg.setdefault(label.get(r["meta"]["features"], r["meta"]["features"]), []).append(r["best_fitness"])
-        st.dataframe(pd.DataFrame([{
-            "set_fitur": k, "jumlah_seed": len(v), "best": round(min(v), 3), "mean": round(float(np.mean(v)), 3),
-            "std": round(float(np.std(v, ddof=1)), 3) if len(v) > 1 else None} for k, v in agg.items()]),
-            use_container_width=True)
         st.subheader("Kurva konvergensi (gbest)")
-        st.altair_chart(convergence_chart({
-            f"{label.get(r['meta']['features'])} seed {r['seed']}": [h["gbest"] for h in r["history"]]
-            for r in runs}), use_container_width=True)
-        st.caption("Selisih kecil antar set fitur masih dalam derau evaluasi (satu run per konfigurasi, "
-                   "4 epoch, 25% data). Bandingkan hasil akhir lewat pelatihan ulang penuh.")
+        st.altair_chart(line_chart({f"{lab.get(r['meta']['features'])} seed {r['seed']}":
+                                    [h["gbest"] for h in r["history"]] for r in runs},
+                                   "gbest (RMSE val)", "Iterasi"), use_container_width=True)
+        st.caption("Selisih kecil antar set fitur masih dalam derau evaluasi (fitness murah, satu run per konfigurasi).")
         st.subheader("Hyperparameter terbaik per run")
-        st.dataframe(pd.DataFrame([{
-            "set_fitur": label.get(r["meta"]["features"]), "seed": r["seed"], **r["best_params"]}
-            for r in runs]), use_container_width=True)
-        st.subheader("Parameter PSO dan ruang pencarian")
-        st.json({"params": runs[0]["params"], "space": runs[0]["space"]})
+        st.dataframe(pd.DataFrame([{"set_fitur": lab.get(r["meta"]["features"]), "seed": r["seed"], **r["best_params"]}
+                                   for r in runs]), use_container_width=True)
+        with st.expander("Parameter PSO dan ruang pencarian"):
+            st.json({"params": runs[0]["params"], "space": runs[0]["space"]})
+    best = jload("pso_best.json")
+    if best:
+        st.subheader("Hyperparameter yang dipakai model final")
+        st.json(best)
 
-elif page == "Model Comparison":
-    st.title("Perbandingan Model")
-    f = config.MODELS / "model_comparison.json"
-    if f.exists():
-        data = json.load(open(f))
-        st.dataframe(pd.DataFrame(data), use_container_width=True)
+# ============================================================ Neural Network
+elif page == "Neural Network":
+    st.title("Neural Network: CNN-LSTM")
+    cmp = jload("model_comparison.json")
+    sel = jload("ga_selected.json")
+    st.markdown("**Arsitektur:** 2 lapisan Conv1D kausal -> LSTM -> Dropout -> Dense 32 -> Dense 1 (PM2.5 ter-scale pada +6 jam). "
+                f"Masukan: jendela {config.WINDOW} jam x jumlah fitur. Loss: MSE, optimizer Adam, early stopping pada validation.")
+    if cmp:
+        st.subheader("Konfigurasi dan ukuran model")
+        st.dataframe(pd.DataFrame(cmp)[["model", "n_fitur", "hyperparameter", "parameter_NN", "waktu_train_s"]],
+                     use_container_width=True)
+    hist = jload("final_histories.json")
+    if hist:
+        st.subheader("Kurva pelatihan model final")
+        choice = st.selectbox("Model", list(hist))
+        h = hist[choice]
+        st.altair_chart(line_chart({"train": h["loss"], "validation": h["val_loss"]}, "Loss (MSE ter-scale)", "Epoch"),
+                        use_container_width=True)
+        st.caption("Early stopping mengembalikan bobot epoch dengan validation loss terbaik.")
     else:
-        st.info("Hasil perbandingan akhir belum tersedia (model_comparison.json dibuat oleh 04_perbandingan.ipynb).")
-    cmp = config.MODELS / "ga_vs_baseline.json"
-    if cmp.exists():
-        st.subheader("Sementara: Baseline NN vs GA+NN (validation, 3 seed)")
-        st.dataframe(pd.DataFrame(json.load(open(cmp))), use_container_width=True)
-
-elif page == "Hasil Model":
-    st.title("Hasil Model")
-    f = config.MODELS / f"baseline_h{config.HORIZON}_results.json"
-    if f.exists():
-        res = json.load(open(f))
-        rows = []
-        for model_name in ["persistence", "cnn_lstm"]:
-            for split in ["val", "test"]:
-                rows.append({"Model": model_name, "Split": split, **res[model_name][split]})
-        st.dataframe(pd.DataFrame(rows), use_container_width=True)
-    else:
-        st.warning("File hasil baseline belum ada.")
-    img = config.MODELS / f"baseline_h{config.HORIZON}_actual_vs_pred.png"
+        missing("models/final_histories.json belum ada.")
+    if sel:
+        st.markdown("**Fitur model final (GA):** " + ", ".join(sel["columns"]))
+    img = M / "baseline_h6_actual_vs_pred.png"
     if img.exists():
+        st.subheader("Aktual vs prediksi (baseline)")
         st.image(str(img))
 
-elif page == "Prediksi":
-    st.title("Prediksi PM2.5")
-    df, art = load_data()
-    mu, sd, feats = art["mu"], art["sd"], art["feature_cols"]
-    station = st.selectbox("Stasiun", art["stations"])
-    d = df[df["station"] == station].sort_values("datetime").reset_index(drop=True)
-    test_idx = d.index[d["datetime"] > config.VAL_END]
-    i = st.slider("Indeks jam target (periode test)", int(test_idx.min()), int(test_idx.max()),
-                  int(test_idx.min()) + 100)
-    e = i - config.HORIZON  # jam terakhir window
-    win = d.loc[e - config.WINDOW + 1: e, feats].to_numpy(dtype=np.float32)[None]
-    pred = float(inverse_pm25(load_model().predict(win, verbose=0).ravel()[0], mu, sd))
-    persistence = float(inverse_pm25(d.loc[e, "PM2.5"], mu, sd))
+# ============================================================ Fuzzy
+elif page == "Fuzzy Inference":
+    st.title("Fuzzy Inference System (Mamdani)")
+    st.markdown("Fuzzy mengubah **prediksi PM2.5**, **tren 6 jam**, dan **kecepatan angin** menjadi skor peringatan 0-100. "
+                "AND = min, implikasi = min, agregasi = max, defuzzifikasi = centroid. "
+                "Fuzzy dinilai dari konsistensi aturan dan skenario, bukan dari akurasi prediksi.")
+    st.subheader("Fungsi keanggotaan")
+    import altair as alt
+    cols = st.columns(2)
+    for i, var in enumerate(["pm25", "trend", "wind", "alert"]):
+        x, cv = fuzzy.curves(var)
+        d = pd.DataFrame([{"x": float(a), "himpunan": k, "mu": float(b)} for k, y in cv.items() for a, b in zip(x, y)])
+        ch = alt.Chart(d).mark_line().encode(x=alt.X("x:Q", title=fuzzy.VARIABLES[var]["label"]),
+                                             y=alt.Y("mu:Q", title="Keanggotaan"),
+                                             color=alt.Color("himpunan:N", title=None)).properties(height=220)
+        cols[i % 2].altair_chart(ch, use_container_width=True)
+    st.subheader(f"Basis aturan ({len(fuzzy.RULES)} aturan)")
+    st.caption("Dasar = kategori PM2.5. Naik dan tenang menaikkan satu tingkat (polutan menumpuk); turun dan berangin "
+               "menurunkan satu tingkat (polutan tersebar); kategori Berbahaya selalu Bahaya.")
+    st.dataframe(pd.DataFrame([{"No": i, "PM2.5": a, "Tren": b, "Angin": c, "Maka": o}
+                               for i, (a, b, c, o) in enumerate(fuzzy.RULES, 1)]),
+                 use_container_width=True, hide_index=True)
+    st.subheader("Coba inferensi")
     c1, c2, c3 = st.columns(3)
-    c1.metric("Target (waktu)", str(d.loc[i, "datetime"]))
-    c2.metric("Prediksi CNN-LSTM (ug/m3)", f"{pred:.1f}")
-    c3.metric("Persistence (ug/m3)", f"{persistence:.1f}")
-    if d.loc[i, "pm25_obs"]:
-        st.metric("Aktual (ug/m3)", f"{float(inverse_pm25(d.loc[i, 'PM2.5'], mu, sd)):.1f}")
+    pm = c1.slider("PM2.5 prediksi (ug/m3)", 0, 500, 110)
+    tr = c2.slider("Tren (prediksi - saat ini)", -300, 300, 40)
+    wd = c3.slider("Angin (m/s)", 0.0, 12.0, 1.0, 0.1)
+    res = fuzzy.infer(pm, tr, wd)
+    st.metric("Keputusan", f"{LABEL_ICON[res['label']]} {res['label']}", f"skor {res['skor']:.1f} / 100", delta_color="off")
+    st.write(fuzzy.explain(res))
+    st.dataframe(pd.DataFrame(res["aturan_aktif"]), use_container_width=True, hide_index=True)
+    agg = pd.DataFrame({"skor": res["z"], "agregasi": res["agregasi"]})
+    st.altair_chart(alt.Chart(agg).mark_area(opacity=0.4).encode(x="skor:Q", y="agregasi:Q").properties(height=180)
+                    + alt.Chart(pd.DataFrame({"skor": [res["skor"]]})).mark_rule(color="red").encode(x="skor:Q"),
+                    use_container_width=True)
+    st.subheader("Validasi sistem fuzzy")
+    rep = fuzzy.validation_report()
+    v1, v2, v3, v4 = st.columns(4)
+    v1.metric("Aturan lengkap", f"{rep['basis_aturan']['jumlah_aturan']} / {rep['basis_aturan']['aturan_diharapkan']}")
+    v2.metric("Aturan bentrok", rep["basis_aturan"]["aturan_bentrok"])
+    v3.metric("Pelanggaran monotonik", sum(rep["konsistensi"]["pelanggaran"].values()),
+              help=f"Toleransi {rep['konsistensi']['toleransi']} poin skor (artefak centroid).")
+    v4.metric("Skenario sesuai", f"{rep['skenario_sesuai']} / {rep['skenario_total']}")
+    st.dataframe(pd.DataFrame(rep["skenario"]), use_container_width=True, hide_index=True)
+    st.caption("Batas kategori PM2.5 mengikuti kategori kualitas udara umum; batas 150 dan 250 ug/m3 masih perlu "
+               "dicocokkan dengan standar rujukan sebelum dipakai di luar tugas ini.")
+
+# ============================================================ Prediction / Simulation
+elif page == "Prediction / Simulation":
+    st.title("Prediction / Simulation")
+    st.markdown(f"Masukkan **{config.WINDOW} jam** data terakhir. Sistem memvalidasi, memprediksi PM2.5 +{config.HORIZON} jam "
+                "dengan model GA+PSO+NN, lalu memberi keputusan fuzzy.")
+    mode = st.radio("Sumber data", ["Contoh dari periode test", "Isi manual (satu nilai per variabel)", "Unggah CSV"],
+                    horizontal=True)
+    win, actual = None, None
+    if mode.startswith("Contoh"):
+        if not SAMPLE.exists():
+            missing("app_data/sample_windows.csv belum ada. Jalankan `python scripts/make_dashboard_data.py`.")
+        else:
+            sd = pd.read_csv(SAMPLE)
+            label = st.selectbox("Kondisi", list(dict.fromkeys(sd["label"])))
+            g = sd[sd["label"] == label]
+            win, actual = g.drop(columns=["window_id", "label", "station", "aktual_plus6"]), float(g["aktual_plus6"].iloc[0])
+            st.caption(f"Stasiun {g['station'].iloc[0]}, {g['datetime'].iloc[0]} s.d. {g['datetime'].iloc[-1]}")
+    elif mode.startswith("Isi"):
+        c = st.columns(5)
+        v = {"PM2.5": c[0].number_input("PM2.5 (ug/m3)", 0.0, 1000.0, 80.0),
+             "PRES": c[1].number_input("PRES (hPa)", 900.0, 1100.0, 1012.0),
+             "DEWP": c[2].number_input("DEWP (C)", -50.0, 40.0, 2.0),
+             "RAIN": c[3].number_input("RAIN (mm)", 0.0, 100.0, 0.0),
+             "WSPM": c[4].number_input("WSPM (m/s)", 0.0, 40.0, 1.5)}
+        hr = st.slider("Jam terakhir (0-23)", 0, 23, 12)
+        st.caption("Nilai yang sama dipakai untuk seluruh 24 jam (simulasi kondisi stabil).")
+        win = pd.DataFrame({"hour": [(hr - 23 + i) % 24 for i in range(24)], **{k: [x] * 24 for k, x in v.items()}})
     else:
-        st.caption("Nilai aktual jam ini kosong di data asli.")
+        up = st.file_uploader("CSV 24 baris: kolom PM2.5, PRES, DEWP, RAIN, WSPM, dan datetime atau hour", type="csv")
+        if up is not None:
+            try:
+                win = pd.read_csv(up)
+            except Exception as e:  # noqa: BLE001
+                st.error(f"CSV tidak bisa dibaca: {e}")
+    if win is not None:
+        st.dataframe(win.tail(6), use_container_width=True, hide_index=True)
+        if st.button("Prediksi", type="primary"):
+            try:
+                inference.validate_window(win)
+                out = inference.run_pipeline(win, model=get_model())
+            except inference.InputError as e:
+                st.error(f"Masukan tidak valid: {e}")
+            except ModuleNotFoundError as e:
+                st.error(f"Pustaka belum terpasang ({e.name}). Pasang tensorflow lalu coba lagi.")
+            except Exception as e:  # noqa: BLE001
+                st.error(f"Prediksi gagal: {e}")
+            else:
+                f = out["fuzzy"]
+                a, b, c = st.columns(3)
+                a.metric("PM2.5 saat ini", f"{out['pm25_terakhir']:.1f}")
+                b.metric(f"Prediksi +{config.HORIZON} jam", f"{out['prediksi_pm25']:.1f}",
+                         f"{out['prediksi_pm25'] - out['pm25_terakhir']:+.1f}")
+                c.metric("Keputusan fuzzy", f"{LABEL_ICON[f['label']]} {f['label']}", f"skor {f['skor']:.1f}",
+                         delta_color="off")
+                if actual is not None:
+                    st.metric("Nilai aktual +6 jam (data test)", f"{actual:.1f}",
+                              f"galat {out['prediksi_pm25'] - actual:+.1f}", delta_color="off")
+                st.write(out["penjelasan"])
+                st.dataframe(pd.DataFrame(f["aturan_aktif"]), use_container_width=True, hide_index=True)
+    st.caption("Model final dilatih satu kali dengan seed tetap. Prediksi adalah estimasi, bukan peringatan resmi.")
+
+# ============================================================ Model Comparison
+elif page == "Model Comparison":
+    st.title("Perbandingan Model")
+    cmp = jload("model_comparison.json")
+    if not cmp:
+        missing("models/model_comparison.json belum ada (dibuat oleh notebooks/04_perbandingan.ipynb).")
+    else:
+        d = pd.DataFrame(cmp)
+        st.markdown("Rata-rata ± simpangan baku dari 3 seed pelatihan ulang penuh, fitness murah tidak dipakai di sini.")
+        st.dataframe(d, use_container_width=True, hide_index=True)
+        d["rmse"] = d["test_RMSE"].str.split("±").str[0].astype(float)
+        a, b = st.columns(2)
+        a.subheader("RMSE test (lebih kecil lebih baik)")
+        a.altair_chart(bar_chart(dict(zip(d["model"], d["rmse"])), "Model", "RMSE (ug/m3)"), use_container_width=True)
+        b.subheader("Jumlah parameter NN")
+        b.altair_chart(bar_chart(dict(zip(d["model"], d["parameter_NN"])), "Model", "Parameter"), use_container_width=True)
+        base = int(d.loc[d["model"] == "Baseline NN", "parameter_NN"].iloc[0])
+        red = {r.model: round(100 * (1 - r.parameter_NN / base)) for r in d.itertuples() if r.model != "Baseline NN"}
+        st.info("Keempat model setara secara statistik: selisih RMSE test lebih kecil dari simpangan antar seed. "
+                "Manfaat GA dan PSO ada pada ukuran model: pengurangan parameter terhadap baseline "
+                + ", ".join(f"{k} {v}%" for k, v in red.items()) + ".")
+    hist = jload("baseline_h6_results.json")
+    if hist:
+        st.subheader("Acuan sederhana: persistence")
+        st.caption("Persistence memakai PM2.5 jam terakhir sebagai prediksi. Hasil dari satu pelatihan baseline awal.")
+        st.dataframe(pd.DataFrame([{"Model": m, "Split": s, **hist[m][s]} for m in ["persistence", "cnn_lstm"]
+                                   for s in ["val", "test"]]), use_container_width=True, hide_index=True)

@@ -7,4 +7,4 @@ pyarrow==23.0.1
 scikit-learn==1.6.1
 tensorflow==2.21.0
 streamlit==1.67.0
-# scikit-fuzzy
+pytest>=8.0
