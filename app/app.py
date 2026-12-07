@@ -18,7 +18,7 @@ from src import config, fuzzy, inference  # noqa: E402
 M = config.MODELS
 SAMPLE = config.ROOT / "app_data" / "sample_windows.csv"
 PAGES = ["Overview", "Dataset Explorer", "GA Optimization", "PSO Optimization", "Neural Network",
-         "Fuzzy Inference", "Prediction / Simulation", "Model Comparison"]
+         "Fuzzy Inference", "Prediction / Simulation", "Model Comparison", "Tentang dan Batasan"]
 LABEL_ICON = {"Aman": "🟢", "Waspada": "🟡", "Siaga": "🟠", "Bahaya": "🔴"}
 
 st.set_page_config(page_title="Prakiraan PM2.5 Beijing", layout="wide")
@@ -223,29 +223,37 @@ elif page == "Fuzzy Inference":
     st.markdown("Fuzzy mengubah **prediksi PM2.5**, **tren 6 jam**, dan **kecepatan angin** menjadi skor peringatan 0-100. "
                 "AND = min, implikasi = min, agregasi = max, defuzzifikasi = centroid. "
                 "Fuzzy dinilai dari konsistensi aturan dan skenario, bukan dari akurasi prediksi.")
+    st.subheader("Masukan simulasi")
+    c1, c2, c3 = st.columns(3)
+    pm = c1.slider("PM2.5 prediksi (ug/m3)", 0, 500, 110)
+    tr = c2.slider("Tren (prediksi - saat ini)", -300, 300, 40)
+    wd = c3.slider("Angin (m/s)", 0.0, 12.0, 1.0, 0.1)
+    res = fuzzy.infer(pm, tr, wd)
     st.subheader("Fungsi keanggotaan")
+    st.caption("Garis merah putus-putus = nilai masukan di atas. Derajat keanggotaan pada garis itulah yang memicu aturan.")
     import altair as alt
     cols = st.columns(2)
+    xin = {"pm25": pm, "trend": tr, "wind": wd, "alert": res["skor"]}
     for i, var in enumerate(["pm25", "trend", "wind", "alert"]):
         x, cv = fuzzy.curves(var)
         d = pd.DataFrame([{"x": float(a), "himpunan": k, "mu": float(b)} for k, y in cv.items() for a, b in zip(x, y)])
         ch = alt.Chart(d).mark_line().encode(x=alt.X("x:Q", title=fuzzy.VARIABLES[var]["label"]),
                                              y=alt.Y("mu:Q", title="Keanggotaan"),
                                              color=alt.Color("himpunan:N", title=None)).properties(height=220)
-        cols[i % 2].altair_chart(ch, use_container_width=True)
+        rule = alt.Chart(pd.DataFrame({"x": [float(xin[var])]})).mark_rule(color="red", strokeDash=[5, 4]).encode(x="x:Q")
+        cols[i % 2].altair_chart(ch + rule, use_container_width=True)
+        if var != "alert":
+            mu = fuzzy.membership(var, xin[var])
+            cols[i % 2].caption("Keanggotaan: " + ", ".join(f"{k} {v:.2f}" for k, v in mu.items() if v > 0))
     st.subheader(f"Basis aturan ({len(fuzzy.RULES)} aturan)")
     st.caption("Dasar = kategori PM2.5. Naik dan tenang menaikkan satu tingkat (polutan menumpuk); turun dan berangin "
                "menurunkan satu tingkat (polutan tersebar); kategori Berbahaya selalu Bahaya.")
     st.dataframe(pd.DataFrame([{"No": i, "PM2.5": a, "Tren": b, "Angin": c, "Maka": o}
                                for i, (a, b, c, o) in enumerate(fuzzy.RULES, 1)]),
                  use_container_width=True, hide_index=True)
-    st.subheader("Coba inferensi")
-    c1, c2, c3 = st.columns(3)
-    pm = c1.slider("PM2.5 prediksi (ug/m3)", 0, 500, 110)
-    tr = c2.slider("Tren (prediksi - saat ini)", -300, 300, 40)
-    wd = c3.slider("Angin (m/s)", 0.0, 12.0, 1.0, 0.1)
-    res = fuzzy.infer(pm, tr, wd)
-    st.metric("Keputusan", f"{LABEL_ICON[res['label']]} {res['label']}", f"skor {res['skor']:.1f} / 100", delta_color="off")
+    st.subheader("Hasil inferensi")
+    st.metric("Keputusan", f"{LABEL_ICON[res['label']]} {res['label']}")
+    st.caption(f"Skor peringatan {res['skor']:.1f} / 100")
     st.write(fuzzy.explain(res))
     st.dataframe(pd.DataFrame(res["aturan_aktif"]), use_container_width=True, hide_index=True)
     agg = pd.DataFrame({"skor": res["z"], "agregasi": res["agregasi"]})
@@ -316,11 +324,23 @@ elif page == "Prediction / Simulation":
                 a.metric("PM2.5 saat ini", f"{out['pm25_terakhir']:.1f}")
                 b.metric(f"Prediksi +{config.HORIZON} jam", f"{out['prediksi_pm25']:.1f}",
                          f"{out['prediksi_pm25'] - out['pm25_terakhir']:+.1f}")
-                c.metric("Keputusan fuzzy", f"{LABEL_ICON[f['label']]} {f['label']}", f"skor {f['skor']:.1f}",
-                         delta_color="off")
+                c.metric("Keputusan fuzzy", f"{LABEL_ICON[f['label']]} {f['label']}")
+                c.caption(f"Skor peringatan {f['skor']:.1f} / 100")
                 if actual is not None:
-                    st.metric("Nilai aktual +6 jam (data test)", f"{actual:.1f}",
-                              f"galat {out['prediksi_pm25'] - actual:+.1f}", delta_color="off")
+                    st.metric("Nilai aktual +6 jam (data test)", f"{actual:.1f}")
+                    st.caption(f"Selisih prediksi - aktual: {out['prediksi_pm25'] - actual:+.1f} ug/m3 (satu contoh, bukan ukuran akurasi model)")
+                import altair as alt
+                hist = pd.DataFrame({"jam": range(-23, 1), "pm25": win["PM2.5"].to_numpy(), "seri": "Riwayat 24 jam"})
+                pts = [{"jam": config.HORIZON, "pm25": out["prediksi_pm25"], "seri": "Prediksi"}]
+                if actual is not None:
+                    pts.append({"jam": config.HORIZON, "pm25": actual, "seri": "Aktual"})
+                pts = pd.DataFrame(pts)
+                enc = dict(x=alt.X("jam:Q", title="Jam relatif terhadap jam terakhir (0)"),
+                           y=alt.Y("pm25:Q", title="PM2.5 (ug/m3)", scale=alt.Scale(zero=False)),
+                           color=alt.Color("seri:N", title=None))
+                st.altair_chart(alt.Chart(hist).mark_line().encode(**enc)
+                                + alt.Chart(pts).mark_point(size=160, filled=True).encode(**enc),
+                                use_container_width=True)
                 st.write(out["penjelasan"])
                 st.dataframe(pd.DataFrame(f["aturan_aktif"]), use_container_width=True, hide_index=True)
     st.caption("Model final dilatih satu kali dengan seed tetap. Prediksi adalah estimasi, bukan peringatan resmi.")
@@ -352,3 +372,26 @@ elif page == "Model Comparison":
         st.caption("Persistence memakai PM2.5 jam terakhir sebagai prediksi. Hasil dari satu pelatihan baseline awal.")
         st.dataframe(pd.DataFrame([{"Model": m, "Split": s, **hist[m][s]} for m in ["persistence", "cnn_lstm"]
                                    for s in ["val", "test"]]), use_container_width=True, hide_index=True)
+
+# ============================================================ Tentang dan Batasan
+elif page == "Tentang dan Batasan":
+    st.title("Tentang dan Batasan")
+    st.markdown("""
+**Tujuan.** Tugas besar Kecerdasan Buatan: memprakirakan PM2.5 enam jam ke depan di Beijing dan mengubahnya menjadi
+tingkat peringatan yang mudah dibaca.
+
+**Metode.** CNN-LSTM, seleksi fitur dengan Genetic Algorithm, optimasi hyperparameter dengan Particle Swarm Optimization,
+dan sistem fuzzy Mamdani untuk keputusan.
+
+**Data.** Beijing Multi-Site Air Quality (UCI 501), 12 stasiun, per jam, Maret 2013 sampai Februari 2017.
+Pembagian kronologis, scaler dan imputasi hanya memakai data train.
+
+**Batasan yang perlu diketahui**
+- Keempat model setara secara statistik (selisih RMSE test lebih kecil dari simpangan antar seed). Manfaat GA dan PSO ada pada model yang lebih kecil.
+- Satu model untuk semua stasiun, horizon tetap +6 jam, dan hanya memakai data historis polutan dan cuaca.
+- Fuzzy dinilai dari konsistensi aturan dan skenario, bukan dari akurasi prediksi.
+- Batas kategori PM2.5 pada fuzzy masih perlu dicocokkan dengan standar rujukan sebelum dipakai di luar tugas ini.
+- Prediksi adalah estimasi, **bukan peringatan resmi** kualitas udara.
+- Mode "Isi manual" memakai nilai yang sama untuk seluruh 24 jam, hanya untuk simulasi.
+""")
+    st.markdown("Kode sumber: https://github.com/hadriandaffagaming1122334455-crypto/tubes-kb-kel10")
