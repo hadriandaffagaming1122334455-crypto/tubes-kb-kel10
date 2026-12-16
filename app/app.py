@@ -103,6 +103,23 @@ elif page == "Dataset Explorer":
         if img.exists():
             st.image(str(img))
     else:
+        with st.expander("Deskripsi dataset dan istilah (baca dulu)", expanded=True):
+            st.markdown(
+                "**Sumber dan isi.** Data kualitas udara per jam dari 12 stasiun pemantau di Beijing, dilengkapi data cuaca. "
+                "Satu baris berisi hasil pengukuran satu stasiun pada satu jam. Tugas model adalah memprakirakan PM2.5 enam jam ke depan.\n\n"
+                "**Polutan (satuan µg/m³):**\n"
+                "- **PM2.5**: partikel dengan diameter kurang dari 2,5 µm. Cukup kecil untuk masuk jauh ke paru-paru. Ini variabel yang diprakirakan.\n"
+                "- **PM10**: partikel dengan diameter kurang dari 10 µm, misalnya debu dan serbuk.\n"
+                "- **SO2** (sulfur dioksida): gas hasil pembakaran bahan bakar yang mengandung belerang.\n"
+                "- **NO2** (nitrogen dioksida): gas dari kendaraan dan pembakaran.\n"
+                "- **CO** (karbon monoksida): gas hasil pembakaran tidak sempurna.\n"
+                "- **O3** (ozon permukaan): terbentuk dari reaksi sinar matahari dengan gas lain, bukan dilepas langsung.\n\n"
+                "**Cuaca dan waktu.** Suhu, tekanan, titik embun, curah hujan, kecepatan dan arah angin, serta jam, bulan, dan stasiun "
+                "dipakai sebagai fitur tambahan karena cuaca ikut menentukan penumpukan atau penyebaran polutan.\n\n"
+                "**Cara membaca halaman ini (EDA).** Kartu di atas merangkum ukuran data dan persentase PM2.5 yang kosong. "
+                "Grafik di bawahnya menunjukkan pola PM2.5 menurut stasiun, bulan, jam, dan sebarannya. "
+                "Pola inilah yang menjadi alasan memakai jam dan bulan sebagai fitur."
+            )
         k = st.columns(4)
         k[0].metric("Baris data", f"{s['n_baris']:,}")
         k[1].metric("Stasiun", s["n_stasiun"])
@@ -113,17 +130,27 @@ elif page == "Dataset Explorer":
         a, b = st.columns(2)
         a.subheader("Rata-rata PM2.5 per stasiun")
         a.altair_chart(bar_chart(s["pm25_per_stasiun"], "Stasiun", "ug/m3"), use_container_width=True)
+        a.caption("Menunjukkan rata-rata PM2.5 tiap stasiun. Batang yang lebih tinggi berarti stasiun itu rata-rata lebih tercemar. "
+                  "Selisih antarstasiun terlihat kecil dibanding variasi waktu, tetapi tetap perlu dibedakan oleh model.")
         b.subheader("Rata-rata PM2.5 per bulan")
         b.altair_chart(bar_chart(s["pm25_per_bulan"], "Bulan", "ug/m3"), use_container_width=True)
+        b.caption("Menunjukkan pola musiman. Bulan dengan batang tinggi adalah periode yang rata-rata lebih tercemar, "
+                  "jadi bulan layak dipakai sebagai fitur.")
         c, d = st.columns(2)
         c.subheader("Rata-rata PM2.5 per jam")
         c.altair_chart(bar_chart(s["pm25_per_jam"], "Jam", "ug/m3"), use_container_width=True)
+        c.caption("Menunjukkan pola harian. Naik-turunnya batang antarjam memperlihatkan bahwa jam dalam sehari memengaruhi kadar PM2.5.")
         d.subheader("Sebaran PM2.5")
         h = s["histogram_pm25"]
         d.altair_chart(bar_chart(dict(zip([f"{b:.0f}" for b in h["bins"][:-1]], h["counts"])), "PM2.5 (ug/m3)", "Jumlah"),
                        use_container_width=True)
+        d.caption("Menunjukkan seberapa sering PM2.5 berada pada tiap rentang nilai. Ekor yang panjang ke kanan berarti "
+                  "kejadian PM2.5 tinggi jarang tetapi ada, dan inilah yang paling sulit diprakirakan.")
         st.subheader("Korelasi dengan PM2.5")
         st.altair_chart(bar_chart(s["korelasi_dengan_pm25"], "Variabel", "Korelasi Pearson"), use_container_width=True)
+        st.caption("Cara membaca: batang bernilai mendekati +1 berarti variabel naik bersama PM2.5, mendekati -1 berarti "
+                   "berlawanan arah, dan mendekati 0 berarti hubungan linearnya lemah. Variabel dengan korelasi kuat "
+                   "menjadi kandidat fitur yang berguna, tetapi pemilihan fitur akhir dilakukan GA, bukan hanya dari korelasi.")
         st.caption("Korelasi bukan sebab-akibat, dan hubungan nonlinear tidak tertangkap. "
                    "Nilai kosong diisi forward-fill maksimal 6 jam, sisanya median data train.")
         with st.expander("Statistik ringkas PM2.5"):
@@ -147,6 +174,9 @@ elif page == "GA Optimization":
         st.subheader("Kurva konvergensi")
         st.altair_chart(line_chart({f"seed {r['seed']}": [h["best_so_far"] for h in r["history"]] for r in runs},
                                    "Fitness (RMSE val)", "Generasi"), use_container_width=True)
+        st.caption("Menunjukkan nilai fitness terbaik tiap generasi (makin kecil makin baik). Kurva yang turun lalu mendatar "
+                   "berarti GA sudah menemukan kombinasi fitur yang sulit diperbaiki lagi. Tiga garis adalah tiga seed acak yang berbeda; "
+                   "jika hasilnya berdekatan, hasil GA cukup stabil.")
         with st.expander("Parameter GA"):
             st.json({"params": runs[0]["params"], "fitness": runs[0]["meta"]})
     sel = jload("ga_selected.json")
@@ -155,6 +185,10 @@ elif page == "GA Optimization":
         st.dataframe(pd.DataFrame({"gen": sel["gene_names"],
                                    "status": ["dipilih" if m else "dibuang" for m in sel["mask"]]}),
                      use_container_width=True)
+        st.markdown(f"**Ringkasan seleksi:** {sum(sel['mask'])} dari {len(sel['mask'])} gen dipilih GA, "
+                    f"sehingga model final memakai {len(sel['columns'])} kolom masukan dari total 29 fitur. "
+                    "GA memilih fitur yang menurunkan RMSE validation sambil memberi penalti untuk jumlah fitur, "
+                    "jadi model menjadi lebih kecil tanpa menurunkan akurasi secara berarti. PM2.5 selalu dipakai.")
         st.success("Kolom masukan NN: " + ", ".join(sel["columns"]))
 
 # ============================================================ PSO
@@ -178,6 +212,8 @@ elif page == "PSO Optimization":
         st.altair_chart(line_chart({f"{lab.get(r['meta']['features'])} seed {r['seed']}":
                                     [h["gbest"] for h in r["history"]] for r in runs},
                                    "gbest (RMSE val)", "Iterasi"), use_container_width=True)
+        st.caption("Menunjukkan nilai terbaik yang ditemukan seluruh partikel (gbest) pada tiap iterasi. Kurva yang turun "
+                   "menandakan hyperparameter makin baik, dan yang mendatar menandakan pencarian sudah konvergen.")
         st.caption("Selisih kecil antar set fitur masih dalam derau evaluasi (fitness murah, satu run per konfigurasi).")
         st.subheader("Hyperparameter terbaik per run")
         st.dataframe(pd.DataFrame([{"set_fitur": lab.get(r["meta"]["features"]), "seed": r["seed"], **r["best_params"]}
@@ -207,7 +243,9 @@ elif page == "Neural Network":
         h = hist[choice]
         st.altair_chart(line_chart({"train": h["loss"], "validation": h["val_loss"]}, "Loss (MSE ter-scale)", "Epoch"),
                         use_container_width=True)
-        st.caption("Early stopping mengembalikan bobot epoch dengan validation loss terbaik.")
+        st.caption("Menunjukkan loss (MSE pada data ter-scale) pada data latih dan validasi tiap epoch. Kedua garis yang turun "
+                   "berarti model belajar. Jika garis validasi mulai naik sementara garis latih terus turun, model mulai overfitting, "
+                   "dan early stopping mengembalikan bobot epoch dengan validation loss terbaik.")
     else:
         missing("models/final_histories.json belum ada.")
     if sel:
@@ -265,6 +303,42 @@ elif page == "Fuzzy Inference":
         if var != "alert":
             mu = fuzzy.membership(var, xin[var])
             cols[i % 2].caption("Keanggotaan: " + ", ".join(f"{k} {v:.2f}" for k, v in mu.items() if v > 0))
+    with st.expander("Dasar bentuk dan batas fungsi keanggotaan, serta referensi", expanded=False):
+        st.markdown(
+            "**1. Metode.** Sistem memakai inferensi fuzzy tipe Mamdani, yaitu aturan IF-THEN berbahasa sehari-hari yang "
+            "keluarannya juga berupa himpunan fuzzy, lalu diubah menjadi satu skor lewat defuzzifikasi centroid "
+            "(Mamdani & Assilian, 1975). Konsep derajat keanggotaan 0 sampai 1 berasal dari teori himpunan fuzzy (Zadeh, 1965).\n\n"
+            "**2. Bentuk kurva.** Kategori di ujung (misalnya Baik dan Berbahaya) berbentuk trapesium agar nilai ekstrem tetap "
+            "berkeanggotaan penuh. Kategori di tengah berbentuk segitiga atau trapesium yang saling tumpang tindih, sehingga "
+            "perpindahan antarkategori terjadi bertahap, bukan melompat di satu angka batas. Bentuk linear dipilih karena sederhana "
+            "dan mudah dijelaskan.\n\n"
+            "**3. Batas kategori PM2.5.** Lima kategori (Baik, Sedang, Tidak Sehat, Sangat Tidak Sehat, Berbahaya) mengikuti kategori "
+            "ISPU Indonesia. Batas atas 150 dan 250 µg/m³ pada fungsi keanggotaan sesuai dengan batas ISPU (150,4 dan 250,4) dan "
+            "dengan HJ 633-2012 di Tiongkok (150 dan 250). Berikut pembandingnya:"
+        )
+        st.dataframe(pd.DataFrame({
+            "Kategori": ["Baik", "Sedang", "Tidak Sehat", "Sangat Tidak Sehat", "Berbahaya"],
+            "ISPU Indonesia (µg/m³)": ["0 - 15,5", "15,6 - 55,4", "55,5 - 150,4", "150,5 - 250,4", "> 250,4"],
+            "HJ 633-2012 Tiongkok, 24 jam (µg/m³)": ["0 - 35", "35 - 75", "75 - 150 (gabungan tingkat 75-115 dan 115-150)", "150 - 250", "> 250"],
+        }), use_container_width=True, hide_index=True)
+        st.markdown(
+            "HJ 633-2012 relevan karena data berasal dari Beijing periode 2013 sampai 2017. Standar itu sudah digantikan HJ 633-2026 "
+            "yang berlaku sejak 1 Maret 2026 dengan batas PM2.5 yang disesuaikan, tetapi data tugas ini dinilai dengan standar yang "
+            "berlaku pada masanya.\n\n"
+            "**4. Bagian yang merupakan keputusan perancang (bukan dari standar).** Batas kecepatan angin (Tenang dan Berangin), "
+            "rentang tren (Turun, Stabil, Naik), pembagian skor peringatan 0 sampai 100, dan aturan naik atau turun satu tingkat. "
+            "Titik-titik ini ditetapkan berdasarkan penalaran domain (angin tenang dan tren naik membuat polutan menumpuk) dan "
+            "diperiksa lewat validasi di bagian bawah halaman ini. Jika diinginkan, titik ini dapat disetel ulang dengan data lapangan.\n\n"
+            "**Daftar pustaka**\n"
+            "- Mamdani, E.H., & Assilian, S. (1975). An experiment in linguistic synthesis with a fuzzy logic controller. "
+            "*International Journal of Man-Machine Studies*, 7(1), 1-13. https://doi.org/10.1016/S0020-7373(75)80002-2\n"
+            "- Zadeh, L.A. (1965). Fuzzy sets. *Information and Control*, 8(3), 338-353.\n"
+            "- Kementerian Lingkungan Hidup dan Kehutanan RI. (2020). *Peraturan Menteri LHK Nomor P.14/MENLHK/SETJEN/KUM.1/7/2020 "
+            "tentang Indeks Standar Pencemar Udara*.\n"
+            "- Badan Meteorologi, Klimatologi, dan Geofisika. (2022). *Peraturan BMKG Nomor 8 Tahun 2022 tentang Penyediaan dan "
+            "Penyebaran Informasi Kualitas Udara* (rentang konsentrasi PM2.5 per kategori).\n"
+            "- Kementerian Perlindungan Lingkungan Tiongkok. (2012). *HJ 633-2012: Technical Regulation on Ambient Air Quality Index (on trial)*."
+        )
     st.subheader(f"Basis aturan ({len(fuzzy.RULES)} aturan)")
     st.caption("Dasar = kategori PM2.5. Naik dan tenang menaikkan satu tingkat (polutan menumpuk); turun dan berangin "
                "menurunkan satu tingkat (polutan tersebar); kategori Berbahaya selalu Bahaya.")
@@ -289,8 +363,9 @@ elif page == "Fuzzy Inference":
               help=f"Toleransi {rep['konsistensi']['toleransi']} poin skor (artefak centroid).")
     v4.metric("Skenario sesuai", f"{rep['skenario_sesuai']} / {rep['skenario_total']}")
     st.dataframe(pd.DataFrame(rep["skenario"]), use_container_width=True, hide_index=True)
-    st.caption("Batas kategori PM2.5 mengikuti kategori kualitas udara umum; batas 150 dan 250 ug/m3 masih perlu "
-               "dicocokkan dengan standar rujukan sebelum dipakai di luar tugas ini.")
+    st.caption("Batas kategori PM2.5 mengikuti kategori ISPU dan HJ 633-2012 (lihat kotak rujukan di atas). "
+               "Titik batas angin, tren, dan skor adalah keputusan perancang, sehingga validasi ini menilai konsistensi aturan, "
+               "bukan akurasi terhadap kondisi lapangan.")
 
 # ============================================================ Prediction / Simulation
 elif page == "Prediction / Simulation":
@@ -387,11 +462,28 @@ elif page == "Model Comparison":
                 "Manfaat GA dan PSO ada pada ukuran model: pengurangan parameter terhadap baseline "
                 + ", ".join(f"{k} {v}%" for k, v in red.items()) + ".")
     hist = jload("baseline_h6_results.json")
+    if cmp:
+        st.caption("Grafik kiri menunjukkan RMSE data uji tiap model, makin pendek makin baik. Grafik kanan menunjukkan jumlah "
+                   "parameter, yaitu ukuran model. Kedua grafik dibaca bersama: akurasinya setara, tetapi ukurannya berbeda.")
+    with st.expander("Kenapa nilai uji lebih tinggi daripada validasi?", expanded=True):
+        st.markdown(
+            "Nilai RMSE pada data uji memang lebih besar daripada data validasi. Ini **bukan tanda model rusak atau overfitting**, "
+            "karena penyebabnya ada pada data, bukan pada model:\n"
+            "1. **Pembagian data berdasarkan waktu.** Train, validation, dan test diambil berurutan menurut waktu, tidak diacak. "
+            "Periode uji adalah periode yang berbeda dan lebih sulit.\n"
+            "2. **Periode uji lebih tercemar dan lebih bervariasi.** RMSE dihitung dalam µg/m³ sehingga ikut membesar ketika kadar PM2.5 "
+            "lebih tinggi dan lonjakannya lebih tajam, walaupun kualitas model sama.\n"
+            "3. **Pembanding yang adil adalah persistence pada periode yang sama.** Tabel di bawah menunjukkan persistence juga "
+            "memburuk dari validasi ke uji. Jika model dan persistence sama-sama naik, kenaikan itu berasal dari periodenya.\n\n"
+            "Karena itu model dinilai dari selisihnya terhadap persistence pada data uji, bukan dari perbandingan angka uji dengan validasi."
+        )
     if hist:
         st.subheader("Acuan sederhana: persistence")
         st.caption("Persistence memakai PM2.5 jam terakhir sebagai prediksi. Hasil dari satu pelatihan baseline awal.")
         st.dataframe(pd.DataFrame([{"Model": m, "Split": s, **hist[m][s]} for m in ["persistence", "cnn_lstm"]
                                    for s in ["val", "test"]]), use_container_width=True, hide_index=True)
+        st.caption("Tabel ini menunjukkan error persistence dan CNN-LSTM pada data validasi (val) dan uji (test). "
+                   "Perhatikan bahwa kedua model sama-sama lebih besar errornya pada data uji, dan CNN-LSTM tetap sedikit lebih baik daripada persistence.")
 
 # ============================================================ Tentang dan Batasan
 elif page == "Tentang dan Batasan":
