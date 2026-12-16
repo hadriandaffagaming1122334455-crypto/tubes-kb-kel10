@@ -259,8 +259,75 @@ elif page == "PSO Optimization":
         st.subheader("Hyperparameter terbaik per run")
         st.dataframe(pd.DataFrame([{"set_fitur": lab.get(r["meta"]["features"]), "seed": r["seed"], **r["best_params"]}
                                    for r in runs]), use_container_width=True)
-        with st.expander("Parameter PSO dan ruang pencarian"):
-            st.json({"params": runs[0]["params"], "space": runs[0]["space"]})
+        st.subheader("Parameter PSO dan ruang pencarian")
+        pp = runs[0].get("params", {}) or {}
+        sp = runs[0].get("space", {}) or {}
+        num = {k: v for k, v in pp.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
+        jml = {k: v for k, v in num.items() if isinstance(v, int)}
+        koef = {k: round(float(v), 4) for k, v in num.items() if isinstance(v, float)}
+        if jml or koef:
+            p1, p2 = st.columns(2)
+            if jml:
+                p1.markdown("**Parameter swarm (jumlah)**")
+                p1.altair_chart(bar_chart(jml, "Parameter", "Nilai"), use_container_width=True)
+            if koef:
+                p2.markdown("**Parameter swarm (koefisien)**")
+                p2.altair_chart(bar_chart(koef, "Parameter", "Nilai"), use_container_width=True)
+            st.caption("Menunjukkan nilai parameter algoritma PSO itu sendiri (ukuran swarm, jumlah iterasi, patience, "
+                       "bobot inersia, dan koefisien kognitif atau sosial bila ada). Parameter jumlah dan koefisien "
+                       "dipisah karena skalanya berbeda.")
+
+        def _batas(v):
+            if isinstance(v, dict):
+                lo = next((v[k] for k in ("low", "lo", "min", "lower", "batas_bawah") if k in v), None)
+                hi = next((v[k] for k in ("high", "hi", "max", "upper", "batas_atas") if k in v), None)
+                return lo, hi
+            if isinstance(v, (list, tuple)) and len(v) >= 2:
+                return v[0], v[1]
+            return None, None
+
+        if isinstance(sp, list):
+            sp = {d.get("name", f"p{i}"): d for i, d in enumerate(sp) if isinstance(d, dict)}
+        rng = {}
+        for nama, v in (sp.items() if isinstance(sp, dict) else []):
+            lo, hi = _batas(v)
+            if isinstance(lo, (int, float)) and isinstance(hi, (int, float)) and hi > lo:
+                rng[nama] = (float(lo), float(hi))
+        if rng:
+            import math
+            baris, titik_pos = [], []
+            for nama, (lo, hi) in rng.items():
+                log = lo > 0 and hi / lo >= 100
+                baris.append({"Hyperparameter": nama, "Batas bawah": lo, "Batas atas": hi,
+                              "Skala": "logaritmik" if log else "linear"})
+                for r in runs:
+                    val = r["best_params"].get(nama)
+                    if val is None:
+                        continue
+                    f = (math.log(val / lo) / math.log(hi / lo)) if log else (val - lo) / (hi - lo)
+                    titik_pos.append({"Hyperparameter": nama, "posisi": max(0.0, min(1.0, f)), "nilai": val,
+                                      "run": f"{lab.get(r['meta']['features'])} seed {r['seed']}"})
+            st.markdown("**Ruang pencarian dan posisi hasil terbaik tiap run**")
+            st.dataframe(pd.DataFrame(baris), use_container_width=True, hide_index=True)
+            if titik_pos:
+                dasar_r = alt.Chart(pd.DataFrame({"Hyperparameter": list(rng), "a": 0.0, "b": 1.0})).mark_rule(
+                    color="gray", strokeWidth=3).encode(
+                    y=alt.Y("Hyperparameter:N", sort=list(rng), title=None),
+                    x=alt.X("a:Q", scale=alt.Scale(domain=[0, 1]), title="Posisi dalam ruang pencarian (0 = batas bawah, 1 = batas atas)"),
+                    x2="b:Q")
+                tp = alt.Chart(pd.DataFrame(titik_pos)).mark_point(filled=True, size=110, opacity=0.9).encode(
+                    y=alt.Y("Hyperparameter:N", sort=list(rng)), x=alt.X("posisi:Q", scale=alt.Scale(domain=[0, 1])),
+                    color=alt.Color("run:N", title=None),
+                    tooltip=["Hyperparameter", "run", alt.Tooltip("nilai:Q", format=".4g")])
+                st.altair_chart((dasar_r + tp).properties(height=230), use_container_width=True)
+            st.caption("Garis abu-abu adalah seluruh rentang yang boleh dicari PSO untuk tiap hyperparameter, diskalakan ke 0 sampai 1 "
+                       "(learning rate memakai skala logaritmik bila rentangnya lebar). Titik berwarna adalah nilai terbaik tiap run. "
+                       "Titik yang menumpuk di satu area berarti beberapa run sepakat; titik yang menempel di ujung berarti "
+                       "batas rentang mungkin perlu diperlebar; titik yang tersebar berarti hyperparameter itu kurang sensitif.")
+        else:
+            st.info("Format ruang pencarian tidak dikenali, jadi ditampilkan apa adanya di kotak di bawah.")
+        with st.expander("Detail lengkap parameter dan ruang pencarian (JSON)"):
+            st.json({"params": pp, "space": runs[0].get("space")})
     best = jload("pso_best.json")
     if best:
         st.subheader("Hyperparameter yang dipakai model final")
@@ -388,7 +455,7 @@ elif page == "Fuzzy Inference":
                  use_container_width=True, hide_index=True)
     st.subheader("Hasil inferensi")
     st.metric("Keputusan", f"{LABEL_ICON[res['label']]} {res['label']}")
-    st.caption(f"Skor peringatan {res['skor']:.1f} / 100")
+    st.caption(f"Skor peringatan {res['skor']:.1f} / 100 (skala tingkat peringatan, bukan persen akurasi)")
     st.write(fuzzy.explain(res))
     st.dataframe(pd.DataFrame(res["aturan_aktif"]), use_container_width=True, hide_index=True)
     st.markdown("**Agregasi keluaran dan defuzzifikasi (centroid)**")
@@ -493,7 +560,7 @@ elif page == "Prediction / Simulation":
                 b.metric(f"Prediksi +{config.HORIZON} jam", f"{out['prediksi_pm25']:.1f}",
                          f"{out['prediksi_pm25'] - out['pm25_terakhir']:+.1f}")
                 c.metric("Keputusan fuzzy", f"{LABEL_ICON[f['label']]} {f['label']}")
-                c.caption(f"Skor peringatan {f['skor']:.1f} / 100")
+                c.caption(f"Skor peringatan {f['skor']:.1f} / 100 (bukan persen akurasi)")
                 if actual is not None:
                     st.metric("Nilai aktual +6 jam (data test)", f"{actual:.1f}")
                     st.caption(f"Selisih prediksi - aktual: {out['prediksi_pm25'] - actual:+.1f} ug/m3 (satu contoh, bukan ukuran akurasi model)")
@@ -509,6 +576,9 @@ elif page == "Prediction / Simulation":
                 st.altair_chart(alt.Chart(hist).mark_line().encode(**enc)
                                 + alt.Chart(pts).mark_point(size=160, filled=True).encode(**enc),
                                 use_container_width=True)
+                st.caption("Garis adalah riwayat PM2.5 24 jam terakhir. Titik adalah prediksi model untuk 6 jam setelah jam terakhir "
+                           "(dan nilai aktualnya bila memakai contoh dari data test). Makin dekat kedua titik, makin baik prediksinya "
+                           "untuk contoh ini; satu contoh belum mewakili akurasi model keseluruhan.")
                 st.write(out["penjelasan"])
                 st.dataframe(pd.DataFrame(f["aturan_aktif"]), use_container_width=True, hide_index=True)
     st.caption("Model final dilatih satu kali dengan seed tetap. Prediksi adalah estimasi, bukan peringatan resmi.")
