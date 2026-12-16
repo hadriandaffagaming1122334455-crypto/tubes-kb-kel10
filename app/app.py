@@ -216,6 +216,26 @@ elif page == "Neural Network":
     if img.exists():
         st.subheader("Aktual vs prediksi (baseline)")
         st.image(str(img))
+        st.caption(
+            "Garis hitam adalah PM2.5 sebenarnya, garis oranye prediksi CNN-LSTM 6 jam ke depan, "
+            "dan garis abu-abu putus-putus adalah persistence, yaitu prediksi yang hanya menyalin "
+            "nilai PM2.5 saat ini. Karena itu garis persistence tampak tertinggal sekitar 6 jam "
+            "dari garis aktual. CNN-LSTM mengikuti pola naik-turun dengan lebih baik, tetapi puncak "
+            "polusi masih diprediksi lebih rendah dari nilai sebenarnya dan lonjakan sesaat tidak "
+            "tertangkap. Pada seluruh data uji (12 stasiun), RMSE CNN-LSTM 62,59 dan persistence "
+            "66,01 \u00b5g/m\u00b3; pada 14 hari yang ditampilkan masing-masing 24,92 dan 29,26. "
+            "Celah pada kurva menunjukkan jam yang datanya tidak teramati, sehingga tidak dihitung "
+            "dalam evaluasi. Kurva berasal dari satu kali pelatihan baseline (seed 42), sedangkan "
+            "angka rata-rata 3 seed ada di halaman Model Comparison."
+        )
+        zoom = M / "baseline_h6_zoom.png"
+        if zoom.exists():
+            st.markdown("**Zoom 72 jam di sekitar puncak**")
+            st.image(str(zoom))
+            st.caption(
+                "Pada kenaikan tajam, persistence baru ikut naik sekitar 6 jam setelah nilai "
+                "aktual naik, sedangkan CNN-LSTM mulai naik lebih awal."
+            )
 
 # ============================================================ Fuzzy
 elif page == "Fuzzy Inference":
