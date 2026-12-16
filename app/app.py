@@ -176,8 +176,34 @@ elif page == "GA Optimization":
                                    "Fitness (RMSE val)", "Generasi"), use_container_width=True)
         st.caption("Menunjukkan nilai fitness terbaik tiap generasi (makin kecil makin baik). Kurva yang turun lalu mendatar "
                    "berarti GA sudah menemukan kombinasi fitur yang sulit diperbaiki lagi. Tiga garis adalah tiga seed acak yang berbeda; "
-                   "jika hasilnya berdekatan, hasil GA cukup stabil.")
-        with st.expander("Parameter GA"):
+                   "jika hasilnya berdekatan, hasil GA cukup stabil. Garis yang berakhir lebih awal bukan error: kolom berhenti pada "
+                   "tabel ringkasan menunjukkan alasannya, yaitu patience (fitness terbaik tidak membaik selama beberapa generasi "
+                   "berturut-turut), bukan karena batas generasi tercapai.")
+        st.subheader("Parameter GA")
+        gp = runs[0]["params"]
+        penjelasan = {
+            "pop_size": ("Ukuran populasi", "Jumlah kromosom (kombinasi fitur) dalam satu generasi."),
+            "n_gen": ("Generasi maksimum", "Batas atas jumlah generasi yang dijalankan."),
+            "n_elite": ("Elitisme", "Jumlah kromosom terbaik yang disalin langsung ke generasi berikutnya."),
+            "tournament_k": ("Ukuran turnamen", "Jumlah kromosom yang diadu saat memilih induk; makin besar, seleksi makin ketat."),
+            "patience": ("Kesabaran (early stopping)", "GA berhenti jika fitness terbaik tidak membaik selama sekian generasi berturut-turut."),
+            "pc": ("Peluang crossover", "Peluang dua induk disilangkan untuk menghasilkan anak."),
+            "pm": ("Peluang mutasi per gen", "Peluang satu gen berubah (dipilih atau dibuang); nilai ini setara kira-kira satu gen per kromosom."),
+        }
+        g1, g2 = st.columns(2)
+        jumlah = {penjelasan[k][0]: gp[k] for k in ["pop_size", "n_gen", "n_elite", "tournament_k", "patience"] if k in gp}
+        peluang = {penjelasan[k][0]: round(float(gp[k]), 4) for k in ["pc", "pm"] if k in gp}
+        if jumlah:
+            g1.markdown("**Parameter jumlah**")
+            g1.altair_chart(bar_chart(jumlah, "Parameter", "Nilai"), use_container_width=True)
+        if peluang:
+            g2.markdown("**Parameter peluang (0 sampai 1)**")
+            g2.altair_chart(bar_chart(peluang, "Parameter", "Peluang"), use_container_width=True)
+        st.caption("Menunjukkan nilai parameter yang dipakai GA. Parameter jumlah dan parameter peluang dipisah karena skalanya berbeda. "
+                   "Peluang crossover tinggi (eksplorasi lewat pasangan baru), sedangkan peluang mutasi kecil agar kromosom bagus tidak rusak.")
+        st.dataframe(pd.DataFrame([{"Parameter": k, "Nama": penjelasan[k][0], "Nilai": gp[k], "Arti": penjelasan[k][1]}
+                                   for k in penjelasan if k in gp]), use_container_width=True, hide_index=True)
+        with st.expander("Detail lengkap (JSON)"):
             st.json({"params": runs[0]["params"], "fitness": runs[0]["meta"]})
     sel = jload("ga_selected.json")
     if sel:
@@ -209,11 +235,26 @@ elif page == "PSO Optimization":
             "evaluasi": r["n_new_evals"], "waktu_s": r["total_time_s"], "berhenti": r["stopped_by"]}
             for r in runs]), use_container_width=True)
         st.subheader("Kurva konvergensi (gbest)")
-        st.altair_chart(line_chart({f"{lab.get(r['meta']['features'])} seed {r['seed']}":
-                                    [h["gbest"] for h in r["history"]] for r in runs},
-                                   "gbest (RMSE val)", "Iterasi"), use_container_width=True)
+        import altair as alt
+        kurva = line_chart({f"{lab.get(r['meta']['features'])} seed {r['seed']}":
+                            [h["gbest"] for h in r["history"]] for r in runs},
+                           "gbest (RMSE val)", "Iterasi")
+        akhir = pd.DataFrame([{"x": len(r["history"]), "y": r["history"][-1]["gbest"],
+                               "seri": f"{lab.get(r['meta']['features'])} seed {r['seed']}"} for r in runs])
+        titik = alt.Chart(akhir).mark_point(shape="diamond", size=170, filled=True, stroke="white", strokeWidth=1.5).encode(
+            x="x:Q", y="y:Q", color=alt.Color("seri:N", title=None), tooltip=["seri", "x", alt.Tooltip("y:Q", format=".4f")])
+        st.altair_chart(kurva + titik, use_container_width=True)
         st.caption("Menunjukkan nilai terbaik yang ditemukan seluruh partikel (gbest) pada tiap iterasi. Kurva yang turun "
                    "menandakan hyperparameter makin baik, dan yang mendatar menandakan pencarian sudah konvergen.")
+        st.caption("Belah ketupat di ujung tiap garis menandai iterasi terakhir run itu. Garis yang berakhir lebih awal bukan error: "
+                   "ada dua alasan berhenti. Kolom alasan_berhenti bernilai patience bila gbest tidak membaik selama beberapa iterasi "
+                   "berturut-turut (penghentian dini, karena evaluasi fitness mahal dan pencarian tanpa perbaikan hanya membuang waktu), "
+                   "dan max_iter bila run sudah mencapai batas iterasi maksimum.")
+        st.dataframe(pd.DataFrame([{
+            "set_fitur": lab.get(r["meta"]["features"], r["meta"]["features"]), "seed": r["seed"],
+            "iterasi_dijalankan": len(r["history"]), "gbest_awal": round(r["history"][0]["gbest"], 3),
+            "gbest_akhir": round(r["history"][-1]["gbest"], 3), "alasan_berhenti": r["stopped_by"]} for r in runs]),
+            use_container_width=True, hide_index=True)
         st.caption("Selisih kecil antar set fitur masih dalam derau evaluasi (fitness murah, satu run per konfigurasi).")
         st.subheader("Hyperparameter terbaik per run")
         st.dataframe(pd.DataFrame([{"set_fitur": lab.get(r["meta"]["features"]), "seed": r["seed"], **r["best_params"]}
@@ -350,10 +391,42 @@ elif page == "Fuzzy Inference":
     st.caption(f"Skor peringatan {res['skor']:.1f} / 100")
     st.write(fuzzy.explain(res))
     st.dataframe(pd.DataFrame(res["aturan_aktif"]), use_container_width=True, hide_index=True)
-    agg = pd.DataFrame({"skor": res["z"], "agregasi": res["agregasi"]})
-    st.altair_chart(alt.Chart(agg).mark_area(opacity=0.4).encode(x="skor:Q", y="agregasi:Q").properties(height=180)
-                    + alt.Chart(pd.DataFrame({"skor": [res["skor"]]})).mark_rule(color="red").encode(x="skor:Q"),
-                    use_container_width=True)
+    st.markdown("**Agregasi keluaran dan defuzzifikasi (centroid)**")
+    try:
+        xo, cvo = fuzzy.curves("alert")
+        aktif = pd.DataFrame(res["aturan_aktif"])
+        kuat = aktif.groupby("maka")["kekuatan"].max().to_dict() if len(aktif) else {}
+        pen, pot = [], []
+        for nama, ys in cvo.items():
+            for a, b in zip(xo, ys):
+                pen.append({"skor": float(a), "himpunan": nama, "mu": float(b)})
+                if kuat.get(nama, 0) > 0:
+                    pot.append({"skor": float(a), "himpunan": nama, "mu": min(float(b), float(kuat[nama]))})
+        yax = alt.Axis(values=[0, 0.2, 0.4, 0.6, 0.8, 1.0], title="Derajat keanggotaan")
+        ysc = alt.Scale(domain=[0, 1])
+        dasar = alt.Chart(pd.DataFrame(pen)).mark_line(opacity=0.35, strokeDash=[4, 3]).encode(
+            x=alt.X("skor:Q", title="Skor peringatan (0-100)", scale=alt.Scale(domain=[0, 100])),
+            y=alt.Y("mu:Q", axis=yax, scale=ysc), color=alt.Color("himpunan:N", title="Himpunan keluaran"))
+        layers = [dasar]
+        if pot:
+            layers.append(alt.Chart(pd.DataFrame(pot)).mark_area(opacity=0.45).encode(
+                x="skor:Q", y=alt.Y("mu:Q", scale=ysc), color="himpunan:N"))
+        agg = pd.DataFrame({"skor": [float(v) for v in res["z"]], "agregasi": [float(v) for v in res["agregasi"]]})
+        layers.append(alt.Chart(agg).mark_line(color="white", strokeWidth=2.5).encode(
+            x="skor:Q", y=alt.Y("agregasi:Q", scale=ysc)))
+        cx = pd.DataFrame({"skor": [float(res["skor"])], "teks": [f"centroid = {res['skor']:.1f}"]})
+        layers.append(alt.Chart(cx).mark_rule(color="red", strokeWidth=2).encode(x="skor:Q"))
+        layers.append(alt.Chart(cx).mark_text(color="red", align="left", dx=5, dy=-4, baseline="bottom", fontSize=13)
+                      .encode(x="skor:Q", y=alt.value(12), text="teks:N"))
+        st.altair_chart(alt.layer(*layers).properties(height=260), use_container_width=True)
+    except Exception:
+        agg = pd.DataFrame({"skor": res["z"], "agregasi": res["agregasi"]})
+        st.altair_chart(alt.Chart(agg).mark_area(opacity=0.4).encode(x="skor:Q", y="agregasi:Q").properties(height=180)
+                        + alt.Chart(pd.DataFrame({"skor": [res["skor"]]})).mark_rule(color="red").encode(x="skor:Q"),
+                        use_container_width=True)
+    st.caption("Cara membaca: garis putus-putus adalah bentuk penuh tiap himpunan keluaran. Bagian berwarna adalah himpunan yang "
+               "dipotong setinggi kekuatan aturan yang aktif (implikasi min). Garis putih adalah gabungan semua potongan "
+               "(agregasi max). Garis merah adalah titik berat (centroid) dari area putih, dan itulah skor peringatan akhir.")
     st.subheader("Validasi sistem fuzzy")
     rep = fuzzy.validation_report()
     v1, v2, v3, v4 = st.columns(4)
