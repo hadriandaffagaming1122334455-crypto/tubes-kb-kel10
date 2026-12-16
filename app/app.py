@@ -153,6 +153,25 @@ elif page == "Dataset Explorer":
                    "menjadi kandidat fitur yang berguna, tetapi pemilihan fitur akhir dilakukan GA, bukan hanya dari korelasi.")
         st.caption("Korelasi bukan sebab-akibat, dan hubungan nonlinear tidak tertangkap. "
                    "Nilai kosong diisi forward-fill maksimal 6 jam, sisanya median data train.")
+        kf = jload("korelasi_fitur.json")
+        if kf:
+            import altair as alt
+            st.subheader("Matriks korelasi antarfitur")
+            kol = kf["kolom"]
+            cells = [{"x": kol[j], "y": kol[i], "r": v} for i, row in enumerate(kf["matriks"]) for j, v in enumerate(row)]
+            base = alt.Chart(pd.DataFrame(cells)).encode(
+                x=alt.X("x:N", sort=kol, title=None, axis=alt.Axis(labelAngle=-45)), y=alt.Y("y:N", sort=kol, title=None))
+            heat = base.mark_rect().encode(color=alt.Color("r:Q", scale=alt.Scale(domain=[-1, 0, 1], range=["#2c7bb6", "#f7f7f7", "#d7191c"]),
+                                                          title="Korelasi"), tooltip=["y", "x", alt.Tooltip("r:Q", format=".2f")])
+            teks = base.mark_text(fontSize=9).encode(text=alt.Text("r:Q", format=".2f"),
+                                                     color=alt.condition("abs(datum.r) > 0.6", alt.value("white"), alt.value("black")))
+            st.altair_chart((heat + teks).properties(height=520), use_container_width=True)
+            st.caption("Cara membaca: tiap kotak adalah korelasi Pearson antara dua fitur. Merah berarti naik bersama, biru berarti "
+                       "berlawanan arah, putih berarti hubungan linearnya lemah, dan diagonal selalu 1 (fitur dengan dirinya sendiri). "
+                       "Pasangan fitur yang berkorelasi sangat kuat (misalnya PM2.5 dengan PM10, atau TEMP dengan DEWP) membawa informasi "
+                       "yang mirip, sehingga salah satunya bisa dibuang tanpa banyak kehilangan informasi. Itu salah satu alasan GA "
+                       "tidak memilih semua fitur. Matriks dihitung pada data train saja agar tidak memakai informasi dari validation "
+                       "atau test. " + kf.get("catatan", ""))
         with st.expander("Statistik ringkas PM2.5"):
             st.json(s["pm25_ringkasan"])
 
@@ -620,6 +639,24 @@ elif page == "Model Comparison":
             "memburuk dari validasi ke uji. Jika model dan persistence sama-sama naik, kenaikan itu berasal dari periodenya.\n\n"
             "Karena itu model dinilai dari selisihnya terhadap persistence pada data uji, bukan dari perbandingan angka uji dengan validasi."
         )
+        ps = jload("pm25_split_stats.json")
+        if ps:
+            st.markdown("**Bukti dari data (PM2.5 mentah per periode):**")
+            st.dataframe(pd.DataFrame([{"Periode": n, "Rentang": f"{ps[k]['mulai'][:10]} s.d. {ps[k]['selesai'][:10]}",
+                                        "Jam terukur": f"{ps[k].get('jam_terukur', ps[k]['baris']):,}",
+                                        "Rata-rata (µg/m³)": ps[k]["pm25_rata2"], "Varians": ps[k]["pm25_varians"],
+                                        "Simpangan baku": ps[k]["pm25_simpangan_baku"]}
+                                       for k, n in [("train", "Train"), ("val", "Validation"), ("test", "Test")]]),
+                         use_container_width=True, hide_index=True)
+            st.caption("Dihitung dari data mentah (bukan data yang sudah di-scaling), hanya pada jam yang benar-benar terukur. "
+                       "Jumlah baris tiap periode adalah jumlah jam dikali 12 stasiun.")
+            rv, rr = ps.get("rasio_varians_test_per_val"), ps.get("rasio_rata2_test_per_val")
+            if rv and rr:
+                arah_r = "lebih tinggi" if rr > 1 else "lebih rendah"
+                arah_v = "lebih besar" if rv > 1 else "lebih kecil"
+                st.caption(f"Rata-rata PM2.5 periode uji {rr:.2f} kali periode validasi ({arah_r}), dan variansnya {rv:.2f} kali "
+                           f"({arah_v}). Angka ini dihitung langsung dari data, jadi penjelasan nomor 2 di atas hanya berlaku "
+                           "jika kedua rasio memang di atas 1.")
     if hist:
         st.subheader("Acuan sederhana: persistence")
         st.caption("Persistence memakai PM2.5 jam terakhir sebagai prediksi. Hasil dari satu pelatihan baseline awal.")

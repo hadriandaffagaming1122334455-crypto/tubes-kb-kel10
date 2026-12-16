@@ -1,0 +1,38 @@
+{
+  "train": {
+    "baris": 298368,
+    "jam_terukur": 292150,
+    "mulai": "2013-03-01 00:00:00",
+    "selesai": "2015-12-31 23:00:00",
+    "pm25_rata2": 81.83,
+    "pm25_varians": 6426.8,
+    "pm25_simpangan_baku": 80.17,
+    "pm25_median": 58.0,
+    "pm25_kosong_persen": 2.08
+  },
+  "val": {
+    "baris": 70272,
+    "jam_terukur": 68816,
+    "mulai": "2016-01-01 00:00:00",
+    "selesai": "2016-08-31 23:00:00",
+    "pm25_rata2": 61.95,
+    "pm25_varians": 4127.2,
+    "pm25_simpangan_baku": 64.24,
+    "pm25_median": 44.0,
+    "pm25_kosong_persen": 2.07
+  },
+  "test": {
+    "baris": 52128,
+    "jam_terukur": 51063,
+    "mulai": "2016-09-01 00:00:00",
+    "selesai": "2017-02-28 23:00:00",
+    "pm25_rata2": 92.18,
+    "pm25_varians": 9770.9,
+    "pm25_simpangan_baku": 98.85,
+    "pm25_median": 58.0,
+    "pm25_kosong_persen": 2.04
+  },
+  "rasio_varians_test_per_val": 2.37,
+  "rasio_rata2_test_per_val": 1.49,
+  "sumber": "CSV mentah data/raw, hanya jam yang terukur, satuan ug/m3"
+}
