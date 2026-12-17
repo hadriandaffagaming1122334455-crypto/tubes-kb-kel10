@@ -359,6 +359,70 @@ elif page == "Neural Network":
     sel = jload("ga_selected.json")
     st.markdown("**Arsitektur:** 2 lapisan Conv1D kausal -> LSTM -> Dropout -> Dense 32 -> Dense 1 (PM2.5 ter-scale pada +6 jam). "
                 f"Masukan: jendela {config.WINDOW} jam x jumlah fitur. Loss: MSE, optimizer Adam, early stopping pada validation.")
+    arsi = jload("arsitektur_model.json")
+    if arsi:
+        st.subheader("Arsitektur dan jumlah parameter per layer")
+        judul = {"final_ga_pso_nn": "Model final (GA + PSO + NN)", "baseline_h6": "Baseline (tanpa GA dan PSO)"}
+        urut = [k for k in ("final_ga_pso_nn", "baseline_h6") if k in arsi]
+
+        def _k1(v):
+            return v[0] if isinstance(v, (list, tuple)) and v else v
+
+        def _ket(l):
+            d, t = l["detail"], l["tipe"]
+            if t == "Conv1D":
+                return f"{d.get('filters')} filter, kernel {_k1(d.get('kernel_size'))}, padding {d.get('padding')}, {d.get('activation')}"
+            if t == "LSTM":
+                return f"{d.get('units')} unit"
+            if t == "Dropout":
+                return f"rate {d.get('rate')}"
+            if t == "Dense":
+                return f"{d.get('units')} unit, {d.get('activation')}"
+            return ""
+
+        def _shape(l):
+            o = l.get("output")
+            return " x ".join(str(x) for x in o[1:]) if isinstance(o, list) and len(o) > 1 else "-"
+
+        tabs = st.tabs([judul[k] for k in urut])
+        for tab, k in zip(tabs, urut):
+            with tab:
+                ly, total = arsi[k]["layers"], arsi[k]["total_parameter"]
+                f_in = None
+                try:
+                    d0 = ly[0]["detail"]
+                    f_in = round((ly[0]["parameter"] / d0["filters"] - 1) / _k1(d0["kernel_size"]))
+                except Exception:  # noqa: BLE001
+                    pass
+                masuk = f"{config.WINDOW} x {f_in}" if f_in else f"{config.WINDOW} x fitur"
+                try:
+                    dot = ["digraph G {rankdir=LR; bgcolor=\"transparent\"; node [shape=box, style=\"rounded,filled\", "
+                           "fillcolor=\"#E8F1FB\", fontname=\"Helvetica\", fontsize=11, color=\"#4A6FA5\"]; "
+                           "edge [color=\"#888888\"];",
+                           f"in [label=\"Input\\n{masuk}\", fillcolor=\"#FFF4D6\"];"]
+                    for i, l in enumerate(ly):
+                        dot.append(f"n{i} [label=\"{l['tipe']}\\n{_ket(l)}\\n{l['parameter']:,} param\"];")
+                    dot.append("in -> n0;" + "".join(f"n{i} -> n{i + 1};" for i in range(len(ly) - 1)) + "}")
+                    st.graphviz_chart("\n".join(dot), use_container_width=True)
+                except Exception:  # noqa: BLE001
+                    st.code(" -> ".join([f"Input {masuk}"] + [f"{l['tipe']} ({_ket(l)})" for l in ly]), language="text")
+                st.dataframe(pd.DataFrame([{"No": i, "Layer": l["tipe"], "Output (langkah x kanal)": _shape(l),
+                                            "Pengaturan": _ket(l), "Parameter": l["parameter"],
+                                            "Persen total": f"{100 * l['parameter'] / total:.1f}%"}
+                                           for i, l in enumerate(ly, 1)]), use_container_width=True, hide_index=True)
+                st.markdown(f"**Total {total:,} parameter** (semuanya dapat dilatih).")
+                st.altair_chart(bar_chart({f"{i}. {l['tipe']}": l["parameter"] for i, l in enumerate(ly, 1)},
+                                          "Layer", "Jumlah parameter"), use_container_width=True)
+                besar = max(ly, key=lambda l: l["parameter"])
+                st.caption(f"Menunjukkan jumlah parameter yang dipelajari tiap layer. Layer terbesar adalah {besar['tipe']} "
+                           f"({besar['parameter']:,} parameter, {100 * besar['parameter'] / total:.0f}% dari total). "
+                           "Dropout tidak punya parameter karena hanya mematikan sebagian neuron secara acak saat pelatihan. "
+                           "Rumus jumlah parameter: Conv1D = (kernel x kanal masukan + 1) x filter; "
+                           "LSTM = 4 x unit x (masukan + unit + 1); Dense = (masukan + 1) x unit.")
+        if "final_ga_pso_nn" in arsi and "baseline_h6" in arsi:
+            a, b = arsi["final_ga_pso_nn"]["total_parameter"], arsi["baseline_h6"]["total_parameter"]
+            st.info(f"Model final memakai {a:,} parameter, {100 * (1 - a / b):.0f}% lebih sedikit daripada baseline ({b:,}). "
+                    "Pengurangan ini datang dari GA (kolom masukan 29 menjadi 7) dan PSO (jumlah filter, kernel, dan unit LSTM).")
     if cmp:
         st.subheader("Konfigurasi dan ukuran model")
         st.dataframe(pd.DataFrame(cmp)[["model", "n_fitur", "hyperparameter", "parameter_NN", "waktu_train_s"]],

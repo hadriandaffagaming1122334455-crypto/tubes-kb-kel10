@@ -1,0 +1,212 @@
+{
+  "baseline_h6": {
+    "total_parameter": 32865,
+    "layers": [
+      {
+        "nama": "conv1d_6",
+        "tipe": "Conv1D",
+        "output": [
+          null,
+          24,
+          32
+        ],
+        "parameter": 2816,
+        "detail": {
+          "filters": 32,
+          "kernel_size": [
+            3
+          ],
+          "strides": [
+            1
+          ],
+          "padding": "causal",
+          "dilation_rate": [
+            1
+          ],
+          "activation": "relu"
+        }
+      },
+      {
+        "nama": "conv1d_7",
+        "tipe": "Conv1D",
+        "output": [
+          null,
+          24,
+          32
+        ],
+        "parameter": 3104,
+        "detail": {
+          "filters": 32,
+          "kernel_size": [
+            3
+          ],
+          "strides": [
+            1
+          ],
+          "padding": "causal",
+          "dilation_rate": [
+            1
+          ],
+          "activation": "relu"
+        }
+      },
+      {
+        "nama": "lstm_3",
+        "tipe": "LSTM",
+        "output": [
+          null,
+          64
+        ],
+        "parameter": 24832,
+        "detail": {
+          "units": 64,
+          "activation": "tanh",
+          "return_sequences": false
+        }
+      },
+      {
+        "nama": "dropout_3",
+        "tipe": "Dropout",
+        "output": [
+          null,
+          64
+        ],
+        "parameter": 0,
+        "detail": {
+          "rate": 0.2
+        }
+      },
+      {
+        "nama": "dense_6",
+        "tipe": "Dense",
+        "output": [
+          null,
+          32
+        ],
+        "parameter": 2080,
+        "detail": {
+          "units": 32,
+          "activation": "relu"
+        }
+      },
+      {
+        "nama": "dense_7",
+        "tipe": "Dense",
+        "output": [
+          null,
+          1
+        ],
+        "parameter": 33,
+        "detail": {
+          "units": 1,
+          "activation": "linear"
+        }
+      }
+    ]
+  },
+  "final_ga_pso_nn": {
+    "total_parameter": 18959,
+    "layers": [
+      {
+        "nama": "conv1d",
+        "tipe": "Conv1D",
+        "output": [
+          null,
+          24,
+          61
+        ],
+        "parameter": 915,
+        "detail": {
+          "filters": 61,
+          "kernel_size": [
+            2
+          ],
+          "strides": [
+            1
+          ],
+          "padding": "causal",
+          "dilation_rate": [
+            1
+          ],
+          "activation": "relu"
+        }
+      },
+      {
+        "nama": "conv1d_1",
+        "tipe": "Conv1D",
+        "output": [
+          null,
+          24,
+          61
+        ],
+        "parameter": 7503,
+        "detail": {
+          "filters": 61,
+          "kernel_size": [
+            2
+          ],
+          "strides": [
+            1
+          ],
+          "padding": "causal",
+          "dilation_rate": [
+            1
+          ],
+          "activation": "relu"
+        }
+      },
+      {
+        "nama": "lstm",
+        "tipe": "LSTM",
+        "output": [
+          null,
+          27
+        ],
+        "parameter": 9612,
+        "detail": {
+          "units": 27,
+          "activation": "tanh",
+          "return_sequences": false
+        }
+      },
+      {
+        "nama": "dropout",
+        "tipe": "Dropout",
+        "output": [
+          null,
+          27
+        ],
+        "parameter": 0,
+        "detail": {
+          "rate": 0.09
+        }
+      },
+      {
+        "nama": "dense",
+        "tipe": "Dense",
+        "output": [
+          null,
+          32
+        ],
+        "parameter": 896,
+        "detail": {
+          "units": 32,
+          "activation": "relu"
+        }
+      },
+      {
+        "nama": "dense_1",
+        "tipe": "Dense",
+        "output": [
+          null,
+          1
+        ],
+        "parameter": 33,
+        "detail": {
+          "units": 1,
+          "activation": "linear"
+        }
+      }
+    ]
+  }
+}
